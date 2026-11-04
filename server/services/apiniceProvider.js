@@ -24,7 +24,9 @@ export class ApiniceProvider {
     if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
       url = endpoint
     } else if (endpoint.startsWith("v2/") || endpoint.startsWith("/v2/")) {
-      url = `${this.baseUrl.replace(/\/api\/v1\/?$/, "")}/api/${endpoint.replace(/^\/+/, "")}`
+      const cleanEp = endpoint.replace(/^\/+/, "")
+      const epWithPhp = cleanEp.endsWith(".php") ? cleanEp : `${cleanEp}.php`
+      url = `${this.baseUrl.replace(/\/api\/v1\/?$/, "")}/api/${epWithPhp}`
     } else {
       url = `${this.baseUrl}/${endpoint.replace(/^\/+/, "")}`
     }
@@ -37,10 +39,15 @@ export class ApiniceProvider {
     let body
     if (typeof FormData !== "undefined" && options.body instanceof FormData) {
       body = options.body
+      if (typeof body.has === "function") {
+        if (!body.has("api_key")) body.append("api_key", key)
+        if (!body.has("apiKey")) body.append("apiKey", key)
+      }
     } else if (options.body && typeof options.body === "object") {
       headers["Content-Type"] = "application/json"
       body = JSON.stringify({
         apiKey: key,
+        api_key: key,
         ...options.body,
       })
     }
@@ -439,10 +446,15 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const endpoint = `ll_pdf?apiKey=${encodeURIComponent(key)}&idNumber=${encodeURIComponent(cleanId)}`
-
-    const response = await this.request(endpoint, {
-      method: "GET",
+    const response = await this.request("ll_pdf", {
+      method: "POST",
+      body: {
+        apiKey: key,
+        api_key: key,
+        idNumber: cleanId,
+        id_number: cleanId,
+        id: cleanId,
+      },
       timeoutMs: 60000,
     })
 
@@ -503,7 +515,7 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const endpoint = `rc_to_mobile?apiKey=${encodeURIComponent(key)}&vehicalNumber=${encodeURIComponent(cleanVehicle)}`
+    const endpoint = `rc_to_mobile?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&vehicle=${encodeURIComponent(cleanVehicle)}&rcno=${encodeURIComponent(cleanVehicle)}`
 
     const response = await this.request(endpoint, {
       method: "GET",
@@ -719,10 +731,13 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const endpoint = `npci-aadhaar-link-status?apiKey=${encodeURIComponent(key)}&aadhaar=${encodeURIComponent(cleanAadhaar)}`
-
-    const response = await this.request(endpoint, {
-      method: "GET",
+    const response = await this.request("npci-aadhaar-link-status", {
+      method: "POST",
+      body: {
+        apiKey: key,
+        api_key: key,
+        aadhaar: cleanAadhaar,
+      },
       timeoutMs: 45000,
     })
 
