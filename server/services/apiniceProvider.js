@@ -446,15 +446,10 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const response = await this.request("ll_pdf", {
-      method: "POST",
-      body: {
-        apiKey: key,
-        api_key: key,
-        idNumber: cleanId,
-        id_number: cleanId,
-        id: cleanId,
-      },
+    const endpoint = `ll_pdf_p4p?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&idNumber=${encodeURIComponent(cleanId)}`
+
+    const response = await this.request(endpoint, {
+      method: "GET",
       timeoutMs: 60000,
     })
 
@@ -737,6 +732,7 @@ export class ApiniceProvider {
         apiKey: key,
         api_key: key,
         aadhaar: cleanAadhaar,
+        aadhar: cleanAadhaar,
       },
       timeoutMs: 45000,
     })
