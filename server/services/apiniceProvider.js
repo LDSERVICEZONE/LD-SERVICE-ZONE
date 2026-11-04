@@ -372,9 +372,11 @@ export class ApiniceProvider {
     }
   }
 
-  async linkVoterMobile({ epic, mobile }) {
+  async linkVoterMobile({ epic, mobile, name, state }) {
     const cleanEpic = clean(epic).replace(/\s+/g, "").toUpperCase()
     const cleanMobile = clean(mobile).replace(/\D/g, "")
+    const cleanName = clean(name) || "Citizen Applicant"
+    const cleanState = clean(state) || "Odisha"
 
     if (!cleanEpic) {
       throw new Error("Valid Voter ID / EPIC number is required")
@@ -383,33 +385,49 @@ export class ApiniceProvider {
       throw new Error("Valid 10-digit mobile number is required")
     }
 
-    const response = await this.request("voter_link_instant", {
+    const key = this.getApiKey()
+    const response = await this.request("voter_link_request", {
       method: "POST",
       body: {
+        apiKey: key,
+        api_key: key,
+        epic_number: cleanEpic,
         epic: cleanEpic,
         mobile: cleanMobile,
+        name: cleanName,
+        state: cleanState,
       },
-      timeoutMs: 45000,
+      timeoutMs: 60000,
     })
 
-    if (
-      response.status === false ||
-      response.status === 400 ||
-      (response.status !== "200" && response.status !== 200 && response.success !== true)
-    ) {
-      throw new Error(response.message || "Failed to initiate Voter Mobile linking")
+    const isSuccess =
+      response.status === "success" ||
+      response.status === true ||
+      response.status === 200 ||
+      response.status === "200" ||
+      response.success === true
+
+    if (!isSuccess) {
+      throw new Error(response.message || response.error || "Failed to initiate Voter Mobile linking")
     }
+
+    const resData = response.data || {}
+    const refId = resData.reference || response.ref_id || response.reference_id || (resData.request_id ? `REQ-${resData.request_id}` : `VMLINK-${Date.now()}`)
+    const requestId = resData.request_id || response.application_no || response.order_id
 
     return {
       success: true,
       service: "VOTER_MOBILE_LINK",
       epic: cleanEpic,
       mobile: cleanMobile,
-      refId: response.ref_id || response.reference_id,
-      applicationNo: response.application_no || response.order_id,
-      amount: response.amount,
-      message: response.message || "Number linked pending. Complete within 5 minutes.",
-      balanceRemaining: response.balance_left || response.balance,
+      name: cleanName,
+      state: cleanState,
+      refId: String(refId),
+      requestId: requestId,
+      applicationNo: requestId ? String(requestId) : (response.application_no || response.order_id || null),
+      amount: resData.charge || response.amount,
+      message: response.message || resData.note || "Voter mobile linked successfully.",
+      balanceRemaining: resData.balance || response.balance_left || response.balance,
       raw: response,
     }
   }
@@ -2848,8 +2866,12 @@ export class ApiniceProvider {
     const key = this.getApiKey();
     const body = { apiKey: key, api_key: key };
     if (input.epic_number !== undefined) body.epic_number = input.epic_number;
+    if (input.epic !== undefined && !body.epic_number) body.epic_number = input.epic;
     if (input.mobile !== undefined) body.mobile = input.mobile;
+    if (input.name !== undefined) body.name = input.name;
     if (input.state !== undefined) body.state = input.state;
+    if (!body.name) body.name = "Citizen Applicant";
+    if (!body.state) body.state = "Odisha";
 
     const response = await this.request("voter_link_request", {
       method: "POST",
@@ -2857,14 +2879,21 @@ export class ApiniceProvider {
       timeoutMs: 60000,
     });
 
-    if (response.status === false || response.success === false || response.error) {
+    const isSuccess =
+      response.status === "success" ||
+      response.status === true ||
+      response.status === 200 ||
+      response.status === "200" ||
+      response.success === true;
+
+    if (!isSuccess || response.error) {
       throw new Error(response.message || response.error || "Failed to process Voter Mobile Link Request (Next Engine)");
     }
 
     return {
       success: true,
       service: "SVC-VOTER-LINK-REQUEST-NEXT",
-      identifier: input.epic_number || input.mobile || input.state,
+      identifier: input.epic_number || input.epic || input.mobile || input.state,
       data: response.data || response,
       pdfBase64: response.pdf_base64 || response.pdf || response.data?.pdf || null,
       pdfUrl: response.pdf_url || response.url || response.data?.pdf_url || null,

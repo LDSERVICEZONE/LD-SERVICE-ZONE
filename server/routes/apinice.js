@@ -1507,8 +1507,10 @@ export async function handleApiniceRoutes(context) {
       input = {}
     }
 
-    const epic = String(input.epic || input.epicNo || input.voterId || "").trim().toUpperCase().replace(/\s+/g, "")
+    const epic = String(input.epic || input.epicNo || input.voterId || input.epic_number || "").trim().toUpperCase().replace(/\s+/g, "")
     const mobile = String(input.mobile || input.mobileNumber || "").trim().replace(/\D/g, "")
+    const name = String(input.name || input.fullName || input.applicantName || "").trim()
+    const state = String(input.state || "").trim()
 
     if (!epic) {
       return respond(400, { error: "Voter ID / EPIC number is required." })
@@ -1519,7 +1521,7 @@ export async function handleApiniceRoutes(context) {
 
     let result
     try {
-      result = await apiniceProvider.linkVoterMobile({ epic, mobile })
+      result = await apiniceProvider.linkVoterMobile({ epic, mobile, name, state })
     } catch (apiErr) {
       return respond(400, {
         error: apiErr.message || "Failed to initiate Voter mobile linking from provider",
@@ -1561,6 +1563,8 @@ export async function handleApiniceRoutes(context) {
       balanceAfter,
       identifier: epic,
       mobile,
+      name: result.name || name,
+      state: result.state || state,
     })
 
     await saveDb(db)
@@ -1574,6 +1578,7 @@ export async function handleApiniceRoutes(context) {
       data: result,
       refId: result.refId,
       applicationNo: result.applicationNo,
+      requestId: result.requestId,
       ledgerId: txId,
       transactionId: txId,
       message: result.message || "Voter mobile link request submitted successfully",

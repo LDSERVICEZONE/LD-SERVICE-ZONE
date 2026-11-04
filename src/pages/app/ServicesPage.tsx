@@ -1129,11 +1129,11 @@ const PRINT_SERVICES = [
     icon: "📲",
     processingTime: "Instant (5 mins)",
     defaultPrice: 40,
-    documents: ["EPIC / Voter Card Number","10-digit Mobile Number","State"],
+    documents: ["EPIC / Voter Card Number","Citizen Full Name","10-digit Mobile Number","State"],
     color: "#EC4899",
     description: "Next-gen queue for linking mobile number with Election Commission of India voter identity record",
     routePath: "/api/apinice/voter-link-request-next",
-    params: ["epic_number","mobile","state"],
+    params: ["epic_number","name","mobile","state"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -1329,6 +1329,8 @@ export default function ServicesPage() {
   const [voterLinkModalOpen, setVoterLinkModalOpen] = useState(false);
   const [voterLinkEpic, setVoterLinkEpic] = useState("");
   const [voterLinkMobile, setVoterLinkMobile] = useState("");
+  const [voterLinkName, setVoterLinkName] = useState("");
+  const [voterLinkState, setVoterLinkState] = useState("Odisha");
   const [voterLinkLoading, setVoterLinkLoading] = useState(false);
   const [voterLinkError, setVoterLinkError] = useState("");
   const [voterLinkResult, setVoterLinkResult] = useState<any>(null);
@@ -1984,6 +1986,8 @@ export default function ServicesPage() {
     e.preventDefault();
     const cleanEpic = voterLinkEpic.trim().toUpperCase().replace(/\s+/g, "");
     const cleanMobile = voterLinkMobile.trim().replace(/\D/g, "");
+    const cleanName = voterLinkName.trim();
+    const cleanState = voterLinkState.trim() || "Odisha";
     if (!cleanEpic) {
       setVoterLinkError("Please enter Voter ID / EPIC number");
       return;
@@ -2007,7 +2011,12 @@ export default function ServicesPage() {
     try {
       const res = await api<any>("/apinice/voter-mobile-link", {
         method: "POST",
-        body: JSON.stringify({ epic: cleanEpic, mobile: cleanMobile }),
+        body: JSON.stringify({
+          epic: cleanEpic,
+          mobile: cleanMobile,
+          name: cleanName || "Citizen Applicant",
+          state: cleanState,
+        }),
       });
       if (res.balance !== undefined) {
         updateBalance(res.balance);
@@ -2054,7 +2063,9 @@ export default function ServicesPage() {
           </div>
           <table class="table">
             <tr><td class="label">Reference ID</td><td><strong>${result.refId || result.transactionId || "N/A"}</strong></td></tr>
-            <tr><td class="label">Application / Order No</td><td>${result.applicationNo || "N/A"}</td></tr>
+            <tr><td class="label">Application / Request ID</td><td>${result.requestId || result.applicationNo || "N/A"}</td></tr>
+            <tr><td class="label">Citizen Name</td><td>${voterLinkName || "Citizen Applicant"}</td></tr>
+            <tr><td class="label">State</td><td>${voterLinkState || "Odisha"}</td></tr>
             <tr><td class="label">EPIC / Voter ID Number</td><td><strong>${voterLinkEpic}</strong></td></tr>
             <tr><td class="label">Linked Mobile Number</td><td>${voterLinkMobile}</td></tr>
             <tr><td class="label">Date & Time</td><td>${new Date().toLocaleString("en-IN")}</td></tr>
@@ -6871,6 +6882,8 @@ export default function ServicesPage() {
                 setVoterLinkResult(null);
                 setVoterLinkEpic("");
                 setVoterLinkMobile("");
+                setVoterLinkName("");
+                setVoterLinkState("Odisha");
               }}
               className="absolute top-5 right-5 p-2 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition"
             >
@@ -6918,12 +6931,22 @@ export default function ServicesPage() {
                     <span className="text-slate-500">Reference ID:</span>
                     <span className="font-mono font-bold text-slate-900">{voterLinkResult.refId || voterLinkResult.transactionId || "N/A"}</span>
                   </div>
-                  {voterLinkResult.applicationNo && (
+                  {(voterLinkResult.requestId || voterLinkResult.applicationNo) && (
                     <div className="flex justify-between py-1 border-b border-slate-200">
-                      <span className="text-slate-500">Application No:</span>
-                      <span className="font-mono font-semibold text-slate-800">{voterLinkResult.applicationNo}</span>
+                      <span className="text-slate-500">Request / App ID:</span>
+                      <span className="font-mono font-semibold text-slate-800">{voterLinkResult.requestId || voterLinkResult.applicationNo}</span>
                     </div>
                   )}
+                  {voterLinkName && (
+                    <div className="flex justify-between py-1 border-b border-slate-200">
+                      <span className="text-slate-500">Citizen Name:</span>
+                      <span className="font-semibold text-slate-800">{voterLinkName}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between py-1 border-b border-slate-200">
+                    <span className="text-slate-500">State:</span>
+                    <span className="font-semibold text-slate-800">{voterLinkState || "Odisha"}</span>
+                  </div>
                   <div className="flex justify-between py-1 border-b border-slate-200">
                     <span className="text-slate-500">EPIC Number:</span>
                     <span className="font-mono font-bold text-slate-800">{voterLinkEpic}</span>
@@ -6949,6 +6972,8 @@ export default function ServicesPage() {
                       setVoterLinkResult(null);
                       setVoterLinkEpic("");
                       setVoterLinkMobile("");
+                      setVoterLinkName("");
+                      setVoterLinkState("Odisha");
                     }}
                     className="py-3 px-4 rounded-2xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition"
                   >
@@ -6973,6 +6998,51 @@ export default function ServicesPage() {
                   <p className="text-[11px] text-slate-400 mt-1">
                     Enter the citizen's 10-character Voter ID (EPIC) number.
                   </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Citizen Name <span className="text-slate-400 font-normal">(Optional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Ramesh Sahoo"
+                      value={voterLinkName}
+                      onChange={(e) => setVoterLinkName(e.target.value)}
+                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-4 focus:ring-pink-100 focus:border-pink-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      State *
+                    </label>
+                    <select
+                      value={voterLinkState}
+                      onChange={(e) => setVoterLinkState(e.target.value)}
+                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 bg-slate-50 text-sm font-medium focus:bg-white focus:outline-none focus:ring-4 focus:ring-pink-100 focus:border-pink-500"
+                    >
+                      <option value="Odisha">Odisha</option>
+                      <option value="Bihar">Bihar</option>
+                      <option value="West Bengal">West Bengal</option>
+                      <option value="Jharkhand">Jharkhand</option>
+                      <option value="Uttar Pradesh">Uttar Pradesh</option>
+                      <option value="Madhya Pradesh">Madhya Pradesh</option>
+                      <option value="Andhra Pradesh">Andhra Pradesh</option>
+                      <option value="Telangana">Telangana</option>
+                      <option value="Maharashtra">Maharashtra</option>
+                      <option value="Delhi">Delhi</option>
+                      <option value="Assam">Assam</option>
+                      <option value="Chhattisgarh">Chhattisgarh</option>
+                      <option value="Gujarat">Gujarat</option>
+                      <option value="Rajasthan">Rajasthan</option>
+                      <option value="Punjab">Punjab</option>
+                      <option value="Haryana">Haryana</option>
+                      <option value="Tamil Nadu">Tamil Nadu</option>
+                      <option value="Karnataka">Karnataka</option>
+                      <option value="Kerala">Kerala</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>
