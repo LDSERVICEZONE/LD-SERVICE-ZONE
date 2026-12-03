@@ -23,7 +23,7 @@ export default function AdminTransactions() {
 
   // Wallet Top-Ups State
   const [topups, setTopups] = useState<any[]>([]);
-  const [topupStatusFilter, setTopupStatusFilter] = useState<"all" | "pending" | "paid">("all");
+  const [topupStatusFilter, setTopupStatusFilter] = useState<"all" | "pending" | "amount_mismatch" | "failed" | "paid">("all");
   const [topupLoading, setTopupLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState("");
@@ -69,7 +69,9 @@ export default function AdminTransactions() {
         search === "" ||
         JSON.stringify(t).toLowerCase().includes(search.toLowerCase());
       if (!matchesSearch) return false;
-      if (topupStatusFilter === "pending") return t.status !== "paid";
+      if (topupStatusFilter === "pending") return t.status !== "paid" && t.status !== "amount_mismatch" && t.status !== "failed";
+      if (topupStatusFilter === "amount_mismatch") return t.status === "amount_mismatch";
+      if (topupStatusFilter === "failed") return t.status === "failed";
       if (topupStatusFilter === "paid") return t.status === "paid";
       return true;
     });
@@ -187,7 +189,7 @@ export default function AdminTransactions() {
     }
   };
 
-  const pendingCount = topups.filter((t) => t.status !== "paid").length;
+  const pendingCount = topups.filter((t) => t.status !== "paid" && t.status !== "failed").length;
 
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-[1400px] mx-auto">
@@ -297,8 +299,8 @@ export default function AdminTransactions() {
         />
 
         {activeTab === "topups" && (
-          <div className="flex items-center gap-1.5 self-start sm:self-auto">
-            {(["all", "pending", "paid"] as const).map((status) => (
+          <div className="flex flex-wrap items-center gap-1.5 self-start sm:self-auto">
+            {(["all", "pending", "amount_mismatch", "failed", "paid"] as const).map((status) => (
               <button
                 key={status}
                 onClick={() => setTopupStatusFilter(status)}
@@ -308,7 +310,7 @@ export default function AdminTransactions() {
                     : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
                 }`}
               >
-                {status}
+                {status === "amount_mismatch" ? "Amount Mismatch" : status}
               </button>
             ))}
           </div>
@@ -355,12 +357,22 @@ export default function AdminTransactions() {
                           </div>
                         </td>
                         <td className="px-4 py-3.5 font-mono font-extrabold text-sm text-slate-900">
-                          ₹{Number(t.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          <div>₹{Number(t.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</div>
+                          {t.status === "amount_mismatch" && t.receivedAmount != null && (
+                            <div className="text-[11px] font-semibold text-red-600">
+                              Gateway: ₹{Number(t.receivedAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 capitalize font-medium text-slate-600">
                           <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px]">
                             {t.provider || t.mode}
                           </span>
+                          {(t.paymentMode || t.customerVpa) && (
+                            <div className="text-[10px] text-slate-400 font-mono normal-case mt-0.5">
+                              {[t.paymentMode, t.customerVpa].filter(Boolean).join(" • ")}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 font-mono">
                           {t.submittedUtr || t.utrNumber ? (
@@ -379,6 +391,21 @@ export default function AdminTransactions() {
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold">
                               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                               Credited
+                            </span>
+                          ) : t.status === "amount_mismatch" ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-100 text-red-800 text-[11px] font-bold"
+                              title="Received gateway amount did not match order amount — held for review"
+                            >
+                              <AlertCircle className="w-3.5 h-3.5 text-red-600" />
+                              Amount Mismatch
+                            </span>
+                          ) : t.status === "failed" ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold"
+                              title={t.gatewayError || "Payment failed at gateway"}
+                            >
+                              Failed
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">

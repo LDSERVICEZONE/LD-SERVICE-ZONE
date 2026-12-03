@@ -36,6 +36,10 @@ import { createRazorpayClient } from "./server/services/razorpay.js"
 import { sheetSync } from "./server/services/sheetSync.js"
 import { createSupabaseService } from "./server/services/supabase.js"
 import { createPanMitraClient } from "./server/services/panmitraProvider.js"
+import {
+  createAllApiClient,
+  reconcilePendingAllApiPayments,
+} from "./server/services/allapiProvider.js"
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 // Load the local .env BEFORE importing provider modules. ESM imports are evaluated first,
 // so loading .env after a static provider import makes process.env appear empty to that module.
@@ -989,5 +993,20 @@ if (!process.env.VERCEL && process.env.LD_NO_LISTEN !== "true") {
       }`,
     ),
   )
+
+  // Every 2 minutes, reconcile AllAPI pending orders older than 2 minutes (Section 1 #7)
+  const reconcileTimer = setInterval(() => {
+    reconcilePendingAllApiPayments({
+      db,
+      ensureWallet,
+      allapiClient: createAllApiClient(),
+      audit,
+      saveDb,
+      syncPayment: (payment) => sheetSync.payment(payment),
+    }).catch((err) => {
+      console.warn("AllAPI reconcile tick notice:", err?.message || err)
+    })
+  }, 120_000)
+  reconcileTimer.unref?.()
 }
 export default server

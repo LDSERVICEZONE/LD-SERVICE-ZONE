@@ -704,18 +704,73 @@ export function createStateRepository(config) {
           }
 
           try {
-            const payments = (snapshot.payments || []).map((payment) => ({
-              id: payment.paymentId || payment.id, applicationId: payment.applicationId || null, userId: payment.userId,
-              provider: payment.provider || "razorpay", providerOrderId: payment.orderId || null,
-              providerPaymentId: payment.gatewayPaymentId || payment.providerPaymentId || null,
-              amount: Number(payment.amount || 0), status: String(payment.status || "created").toUpperCase(),
-              mode: payment.mode || "razorpay", gatewayPaymentId: payment.gatewayPaymentId || null,
-              paidAt: payment.paidAt || null, createdAt: payment.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
-            }))
+            const validUserIds = new Set((snapshot.users || []).map((u) => u.id))
+            const mapPaymentStatus = (raw) => {
+              const s = String(raw || "created").toLowerCase()
+              if (s === "paid" || s === "success") return "PAID"
+              if (s === "amount_mismatch" || s === "amountmismatch") return "AMOUNT_MISMATCH"
+              if (s === "failed") return "FAILED"
+              if (s === "refunded") return "REFUNDED"
+              if (s === "pending") return "PENDING"
+              return "CREATED"
+            }
+            const payments = (snapshot.payments || [])
+              .filter((payment) => validUserIds.has(payment.userId))
+              .map((payment) => ({
+                id: payment.paymentId || payment.id,
+                applicationId: payment.applicationId || null,
+                userId: payment.userId,
+                provider: payment.provider || "razorpay",
+                providerOrderId: payment.orderId || null,
+                providerPaymentId:
+                  payment.gatewayPaymentId ||
+                  payment.providerPaymentId ||
+                  (payment.utrNumber || payment.allapiTxnId
+                    ? String(payment.utrNumber || payment.allapiTxnId)
+                    : null),
+                amount: Number(payment.amount || 0),
+                status: mapPaymentStatus(payment.status),
+                mode: payment.mode || "razorpay",
+                gatewayPaymentId:
+                  payment.gatewayPaymentId ||
+                  (payment.utrNumber || payment.allapiTxnId
+                    ? String(payment.utrNumber || payment.allapiTxnId)
+                    : null),
+                paidAt: payment.paidAt || null,
+                allapiTxnId: payment.allapiTxnId ? String(payment.allapiTxnId) : null,
+                utrNumber: payment.utrNumber ? String(payment.utrNumber) : null,
+                paymentMode: payment.paymentMode || null,
+                customerVpa: payment.customerVpa || null,
+                rawResponse: payment.rawResponse || null,
+                createdAt: payment.createdAt || new Date().toISOString(),
+                updatedAt: payment.updatedAt || new Date().toISOString(),
+              }))
             if (payments.length) {
-              await fetch(`${supabaseUrl}/rest/v1/Payment?on_conflict=id`, {
-                method: "POST", headers: { ...authHeaders, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(payments),
+              let payRes = await fetch(`${supabaseUrl}/rest/v1/Payment?on_conflict=id`, {
+                method: "POST",
+                headers: { ...authHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+                body: JSON.stringify(payments),
               })
+              // Graceful fallback if Supabase Payment table/enum has not yet run the AllAPI migration
+              if (!payRes.ok) {
+                const errText = await payRes.text().catch(() => "")
+                if (/allapiTxnId|utrNumber|paymentMode|customerVpa|rawResponse|invalid input value for enum|PaymentStatus/i.test(errText)) {
+                  const legacyPayments = payments.map((p) => {
+                    const { allapiTxnId: _a, utrNumber: _u, paymentMode: _m, customerVpa: _c, rawResponse: _r, ...rest } = p
+                    let fallbackStatus = rest.status
+                    if (fallbackStatus === "PENDING") fallbackStatus = "CREATED"
+                    if (fallbackStatus === "AMOUNT_MISMATCH") fallbackStatus = "FAILED"
+                    return { ...rest, status: fallbackStatus }
+                  })
+                  payRes = await fetch(`${supabaseUrl}/rest/v1/Payment?on_conflict=id`, {
+                    method: "POST",
+                    headers: { ...authHeaders, Prefer: "resolution=merge-duplicates,return=minimal" },
+                    body: JSON.stringify(legacyPayments),
+                  })
+                } else {
+                  console.warn(`Supabase Payment sync notice (${payRes.status}):`, errText)
+                }
+              }
             }
           } catch (payErr) {
             console.warn("Supabase Payment sync notice:", payErr?.message)

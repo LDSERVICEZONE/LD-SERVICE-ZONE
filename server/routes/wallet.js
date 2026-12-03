@@ -3,7 +3,72 @@ import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
 import { safeEqual } from "../lib/security.js"
 import { createPaytmClient } from "../services/paytmProvider.js"
-import { createAllApiClient } from "../services/allapiProvider.js"
+import {
+  createAllApiClient,
+  formatAllApiErrorMessage,
+  markAllApiOrderPaid,
+  reconcilePendingAllApiPayments,
+} from "../services/allapiProvider.js"
+
+let lastOpportunisticReconcileAt = 0
+
+function parseMultipartFormData(raw, contentType) {
+  const boundaryMatch = String(contentType || "").match(/boundary=(?:"([^"]+)"|([^;\s]+))/i)
+  if (!boundaryMatch) return {}
+  const boundary = boundaryMatch[1] || boundaryMatch[2]
+  const parts = raw.split(`--${boundary}`)
+  const parsed = {}
+  for (const part of parts) {
+    const crlfIndex = part.indexOf("\r\n\r\n")
+    const lfIndex = crlfIndex === -1 ? part.indexOf("\n\n") : -1
+    const headerEnd = crlfIndex !== -1 ? crlfIndex : lfIndex
+    if (headerEnd === -1) continue
+    const sepLen = crlfIndex !== -1 ? 4 : 2
+    const headers = part.slice(0, headerEnd)
+    const nameMatch = headers.match(/name="([^"]+)"/i)
+    if (!nameMatch) continue
+    let value = part.slice(headerEnd + sepLen)
+    value = value.replace(/\r?\n--$/, "").replace(/\r?\n$/, "")
+    parsed[nameMatch[1]] = value
+  }
+  return parsed
+}
+
+async function parseAllApiCallbackBody(req) {
+  const rawContentType = String(req.headers["content-type"] || "")
+  const contentType = rawContentType.toLowerCase()
+  if (contentType.includes("application/json")) {
+    return { contentType, body: await parseJson(req) }
+  }
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const raw = Buffer.concat(chunks).toString("utf8")
+  if (contentType.includes("multipart/form-data")) {
+    return { contentType, body: parseMultipartFormData(raw, rawContentType) }
+  }
+  const params = new URLSearchParams(raw)
+  const body = {}
+  for (const [k, v] of params.entries()) {
+    body[k] = v
+  }
+  return { contentType, body }
+}
+
+function buildAllApiReturnRedirect(payment, orderId, outcome) {
+  const basePath = payment?.returnUrl || "/dashboard/wallet"
+  const separator = basePath.includes("?") ? "&" : "?"
+  const finalStatus = outcome?.status || payment?.status
+  if (finalStatus === "paid") {
+    return `${basePath}${separator}topup=success&amount=${payment?.amount || ""}&orderId=${encodeURIComponent(orderId)}`
+  }
+  if (finalStatus === "amount_mismatch") {
+    return `${basePath}${separator}topup=amount_mismatch&orderId=${encodeURIComponent(orderId)}`
+  }
+  if (finalStatus === "failed") {
+    return `${basePath}${separator}topup=failed&orderId=${encodeURIComponent(orderId)}`
+  }
+  return `${basePath}${separator}topup=pending&orderId=${encodeURIComponent(orderId)}`
+}
 
 export async function handleWalletRoutes(context) {
   const {
@@ -100,9 +165,9 @@ export async function handleWalletRoutes(context) {
     return respond(200, { status: "OK", paymentStatus: payment.status })
   }
 
-  // Handle unauthenticated AllAPI gateway callback / webhook
+  // Handle unauthenticated AllAPI gateway return URL & server webhook (Section 4)
   if (pathName === "/api/wallet/allapi-callback") {
-    // 1. Browser GET redirect after customer completes payment on hosted page
+    // 1. Browser GET redirect
     if (req.method === "GET") {
       const orderId =
         url.searchParams.get("order_id") ||
@@ -110,64 +175,18 @@ export async function handleWalletRoutes(context) {
         url.searchParams.get("id")
 
       if (orderId) {
-        const payment = db.payments.find((p) => p.orderId === orderId)
-        if (payment && payment.status !== "paid" && allapiClient.isConfigured) {
-          try {
-            const check = await allapiClient.checkStatus(orderId)
-            if (
-              check?.status === true &&
-              String(check.results?.status).toLowerCase() === "success"
-            ) {
-              payment.status = "paid"
-              payment.gatewayPaymentId =
-                check.results.txn_id ||
-                check.results.utr_number ||
-                `ALLAPI-${Date.now()}`
-              payment.utrNumber = check.results.utr_number
-              payment.paidAt = now()
-              const wallet = ensureWallet(payment.userId)
-              wallet.balance = Number(
-                (wallet.balance + Number(payment.amount)).toFixed(2),
-              )
-              wallet.updatedAt = now()
-              db.walletLedger.unshift({
-                id: createId("WL"),
-                userId: payment.userId,
-                type: "credit",
-                amount: Number(payment.amount),
-                reference: payment.paymentId,
-                description: `AllAPI Instant UPI Top-Up (${orderId.slice(-6)})`,
-                status: "success",
-                createdAt: now(),
-                balanceAfter: wallet.balance,
-              })
-              audit(
-                db,
-                { id: payment.userId, name: "AllAPI Gateway" },
-                "WALLET_TOPUP_ALLAPI",
-                "wallet",
-                payment.userId,
-                {
-                  amount: payment.amount,
-                  paymentId: payment.paymentId,
-                  orderId,
-                  utrNumber: check.results.utr_number,
-                },
-              )
-              await saveDb(db)
-              syncPayment(payment)
-            }
-          } catch {
-            // Ignore error on redirect check
-          }
-        }
-        const isPaid = payment && payment.status === "paid"
-        const basePath = payment?.returnUrl || "/dashboard/wallet"
-        const separator = basePath.includes("?") ? "&" : "?"
-        const targetUrl = isPaid
-          ? `${basePath}${separator}topup=success&amount=${payment?.amount || ""}`
-          : `${basePath}${separator}topup=pending&orderId=${orderId}`
-        res.writeHead(302, { Location: targetUrl })
+        const outcome = await markAllApiOrderPaid({
+          db,
+          orderId,
+          ensureWallet,
+          allapiClient,
+          audit,
+          saveDb,
+          syncPayment,
+          actorName: "AllAPI Return",
+        })
+        const payment = outcome.payment || db.payments.find((p) => p.orderId === orderId)
+        res.writeHead(302, { Location: buildAllApiReturnRedirect(payment, orderId, outcome) })
         res.end()
         return true
       }
@@ -176,103 +195,91 @@ export async function handleWalletRoutes(context) {
       return true
     }
 
-    // 2. Automated POST Webhook from allapi.in server (Form Data or JSON)
+    // 2. POST: either Browser Return URL (application/x-www-form-urlencoded) OR Server Webhook (multipart/form-data or JSON)
     if (req.method === "POST") {
-      let body = {}
+      let parsed
       try {
-        const contentType = req.headers["content-type"] || ""
-        if (contentType.includes("application/json")) {
-          body = await parseJson(req)
-        } else {
-          const chunks = []
-          for await (const chunk of req) chunks.push(chunk)
-          const raw = Buffer.concat(chunks).toString("utf8")
-          const params = new URLSearchParams(raw)
-          for (const [k, v] of params.entries()) {
-            body[k] = v
-          }
-        }
+        parsed = await parseAllApiCallbackBody(req)
       } catch {
-        return respond(400, { error: "Failed to parse AllAPI webhook payload" })
+        return respond(400, { error: "Failed to parse AllAPI callback payload" })
+      }
+      const { contentType, body } = parsed
+      const orderId = String(body.order_id || body.orderId || url.searchParams.get("order_id") || "").trim()
+      const isBrowserReturn =
+        contentType.includes("application/x-www-form-urlencoded") ||
+        String(req.headers.accept || "").includes("text/html")
+
+      if (isBrowserReturn) {
+        if (!orderId) {
+          res.writeHead(302, { Location: "/dashboard/wallet" })
+          res.end()
+          return true
+        }
+        // Never trust browser POST status or amount — verify strictly via Status API
+        const outcome = await markAllApiOrderPaid({
+          db,
+          orderId,
+          ensureWallet,
+          allapiClient,
+          audit,
+          saveDb,
+          syncPayment,
+          actorName: "AllAPI Return",
+        })
+        const payment = outcome.payment || db.payments.find((p) => p.orderId === orderId)
+        res.writeHead(302, { Location: buildAllApiReturnRedirect(payment, orderId, outcome) })
+        res.end()
+        return true
       }
 
-      const orderId = body.order_id || body.orderId
       if (!orderId) return respond(400, { error: "Missing order_id in callback" })
 
       const payment = db.payments.find((p) => p.orderId === orderId)
       if (!payment) return respond(404, { error: "Payment record not found" })
 
-      const status = String(body.status || body.STATUS || "").toLowerCase()
-      if (status === "success" && payment.status !== "paid") {
-        if (allapiClient.isConfigured) {
-          try {
-            const check = await allapiClient.checkStatus(orderId)
-            if (
-              !check?.status ||
-              String(check.results?.status || "").toLowerCase() !== "success"
-            ) {
-              return respond(400, { error: "Payment verification failed with AllAPI gateway" })
-            }
-            if (
-              check.results?.txn_amount !== undefined &&
-              Math.abs(Number(check.results.txn_amount) - Number(payment.amount)) > 0.01
-            ) {
-              return respond(400, { error: "Transaction amount mismatch with gateway record" })
-            }
-            if (check.results?.txn_id) body.txn_id = check.results.txn_id
-            if (check.results?.utr_number) body.utr_number = check.results.utr_number
-          } catch (verifyErr) {
-            return respond(400, {
-              error: verifyErr.message || "Failed to verify payment status with AllAPI gateway",
-            })
-          }
-        }
+      const outcome = await markAllApiOrderPaid({
+        db,
+        orderId,
+        ensureWallet,
+        allapiClient,
+        audit,
+        saveDb,
+        syncPayment,
+        actorName: "AllAPI Webhook",
+        demoPayload: body,
+      })
 
-        payment.status = "paid"
-        payment.gatewayPaymentId =
-          body.txn_id || body.utr_number || `ALLAPI-${Date.now()}`
-        payment.utrNumber = body.utr_number
-        payment.paidAt = now()
-        const wallet = ensureWallet(payment.userId)
-        wallet.balance = Number(
-          (wallet.balance + Number(payment.amount)).toFixed(2),
-        )
-        wallet.updatedAt = now()
-        db.walletLedger.unshift({
-          id: createId("WL"),
-          userId: payment.userId,
-          type: "credit",
-          amount: Number(payment.amount),
-          reference: payment.paymentId,
-          description: `AllAPI Instant UPI Top-Up (${orderId.slice(-6)})`,
-          status: "success",
-          createdAt: now(),
-          balanceAfter: wallet.balance,
-        })
-        audit(
-          db,
-          { id: payment.userId, name: "AllAPI Gateway" },
-          "WALLET_TOPUP_ALLAPI",
-          "wallet",
-          payment.userId,
-          {
-            amount: payment.amount,
-            paymentId: payment.paymentId,
-            orderId,
-            utrNumber: body.utr_number,
-          },
-        )
-        await saveDb(db)
-        syncPayment(payment)
-      }
-
-      if (req.headers.accept?.includes("text/html")) {
-        res.writeHead(302, { Location: "/dashboard/wallet" })
-        res.end()
+      if (contentType.includes("multipart/form-data")) {
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" })
+        res.end("OK")
         return true
       }
-      return respond(200, { status: "OK", paymentStatus: payment.status })
+      return respond(200, {
+        status: "OK",
+        paymentStatus: outcome.status,
+        state: outcome.state,
+      })
     }
+  }
+
+  // Cron / manual reconciliation endpoint for pending AllAPI orders older than 2 minutes
+  if (pathName === "/api/wallet/reconcile" && (req.method === "POST" || req.method === "GET")) {
+    const cronSecret = process.env.CRON_SECRET || ""
+    const providedAuth = String(req.headers.authorization || "")
+    const isCronAuthorized = Boolean(cronSecret && safeEqual(`Bearer ${cronSecret}`, providedAuth))
+    if (!isCronAuthorized) {
+      const auth = requireAuth(req, res, db)
+      if (!auth) return true
+    }
+    const summary = await reconcilePendingAllApiPayments({
+      db,
+      ensureWallet,
+      allapiClient,
+      audit,
+      saveDb,
+      syncPayment,
+    })
+    return respond(200, { ok: true, ...summary })
   }
 
   const auth = requireAuth(req, res, db)
@@ -324,50 +331,18 @@ export async function handleWalletRoutes(context) {
     )
     if (!payment) return respond(404, { error: "Payment order not found" })
 
-    // Check AllAPI live gateway status first if configured and payment is not yet paid
-    if (payment.status !== "paid" && allapiClient.isConfigured) {
-      try {
-        const txnStatus = await allapiClient.checkStatus(payment.orderId)
-        if (
-          txnStatus?.status === true &&
-          String(txnStatus.results?.status).toLowerCase() === "success"
-        ) {
-          payment.status = "paid"
-          payment.gatewayPaymentId =
-            txnStatus.results.txn_id ||
-            txnStatus.results.utr_number ||
-            `ALLAPI-${Date.now()}`
-          payment.utrNumber = txnStatus.results.utr_number
-          payment.paidAt = now()
-          const wallet = ensureWallet(auth.user.id)
-          wallet.balance = Number(
-            (wallet.balance + Number(payment.amount)).toFixed(2),
-          )
-          wallet.updatedAt = now()
-          db.walletLedger.unshift({
-            id: createId("WL"),
-            userId: auth.user.id,
-            type: "credit",
-            amount: Number(payment.amount),
-            reference: payment.paymentId,
-            description: `AllAPI UPI Payment Verified (${payment.orderId.slice(-6)})`,
-            status: "success",
-            createdAt: now(),
-            balanceAfter: wallet.balance,
-          })
-          audit(db, auth.user, "WALLET_TOPUP_ALLAPI", "wallet", auth.user.id, {
-            amount: payment.amount,
-            paymentId: payment.paymentId,
-            orderId: payment.orderId,
-            gatewayPaymentId: payment.gatewayPaymentId,
-            utrNumber: txnStatus.results.utr_number,
-          })
-          await saveDb(db)
-          syncPayment(payment)
-        }
-      } catch {
-        // Continue if gateway check is in-flight
-      }
+    // Check AllAPI live gateway status first via shared idempotent markPaid
+    if (payment.status !== "paid" && payment.status !== "failed" && payment.status !== "amount_mismatch" && allapiClient.isConfigured) {
+      await markAllApiOrderPaid({
+        db,
+        orderId: payment.orderId,
+        ensureWallet,
+        allapiClient,
+        audit,
+        saveDb,
+        syncPayment,
+        actorName: "AllAPI Status Check",
+      })
     }
 
     // Check Paytm live gateway status fallback if configured and payment is not yet paid
@@ -413,12 +388,27 @@ export async function handleWalletRoutes(context) {
       status: payment.status,
       paidAt: payment.paidAt,
       amount: payment.amount,
+      message:
+        payment.status === "amount_mismatch"
+          ? "Payment received but amount does not match the order. Our team will review it."
+          : undefined,
       wallet: payment.status === "paid" ? ensureWallet(auth.user.id) : undefined,
     })
   }
 
   // List recent uncredited/pending top-ups so retailers can claim or re-check
   if (pathName === "/api/wallet/pending-orders" && req.method === "GET") {
+    if (Date.now() - lastOpportunisticReconcileAt >= 120_000) {
+      lastOpportunisticReconcileAt = Date.now()
+      await reconcilePendingAllApiPayments({
+        db,
+        ensureWallet,
+        allapiClient,
+        audit,
+        saveDb,
+        syncPayment,
+      }).catch(() => {})
+    }
     const twoDaysAgo = Date.now() - 48 * 60 * 60 * 1000
     const pendingList = (db.payments || [])
       .filter(
@@ -473,53 +463,31 @@ export async function handleWalletRoutes(context) {
       }
     }
 
-    // Check AllAPI live status
+    // Check AllAPI live status via shared idempotent markPaid (with paise amount verification)
     if (allapiClient.isConfigured && String(process.env.DEMO_MODE).toLowerCase() !== "true") {
-      try {
-        const txnStatus = await allapiClient.checkStatus(payment.orderId)
-        if (
-          txnStatus?.status === true &&
-          String(txnStatus.results?.status).toLowerCase() === "success"
-        ) {
-          payment.status = "paid"
-          payment.gatewayPaymentId =
-            txnStatus.results.txn_id ||
-            txnStatus.results.utr_number ||
-            payment.submittedUtr ||
-            `ALLAPI-${Date.now()}`
-          payment.utrNumber = txnStatus.results.utr_number || payment.submittedUtr
-          payment.paidAt = now()
-          const wallet = ensureWallet(auth.user.id)
-          wallet.balance = Number((wallet.balance + Number(payment.amount)).toFixed(2))
-          wallet.updatedAt = now()
-          db.walletLedger.unshift({
-            id: createId("WL"),
-            userId: auth.user.id,
-            type: "credit",
-            amount: Number(payment.amount),
-            reference: payment.paymentId,
-            description: `AllAPI UPI Payment Claimed (${payment.orderId.slice(-6)})`,
-            status: "success",
-            createdAt: now(),
-            balanceAfter: wallet.balance,
-          })
-          audit(db, auth.user, "WALLET_TOPUP_CLAIMED", "wallet", auth.user.id, {
-            amount: payment.amount,
-            orderId: payment.orderId,
-            submittedUtr: payment.submittedUtr,
-          })
-          await saveDb(db)
-          syncPayment(payment)
-
-          return respond(200, {
-            ok: true,
-            status: "paid",
-            message: `Payment verified! ₹${payment.amount} credited to your wallet.`,
-            wallet,
-          })
-        }
-      } catch {
-        // Continue to save UTR for admin approval
+      const outcome = await markAllApiOrderPaid({
+        db,
+        orderId: payment.orderId,
+        ensureWallet,
+        allapiClient,
+        audit,
+        saveDb,
+        syncPayment,
+        actorName: "AllAPI UTR Claim",
+      })
+      if (outcome.status === "paid") {
+        return respond(200, {
+          ok: true,
+          status: "paid",
+          message: `Payment verified! ₹${payment.amount} credited to your wallet.`,
+          wallet: outcome.wallet || ensureWallet(auth.user.id),
+        })
+      }
+      if (outcome.status === "amount_mismatch") {
+        return respond(400, {
+          error: "Payment received but amount does not match the order. Our team will review it.",
+          status: "amount_mismatch",
+        })
       }
     }
 
@@ -547,6 +515,35 @@ export async function handleWalletRoutes(context) {
     if (input.mode === "upi_qr" || input.method === "upi_qr") {
       const amountRupees = Number((amount / 100).toFixed(2))
       const orderId = `LDORD${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`
+      const defaultVpa =
+        process.env.ALLAPI_MERCHANT_VPA ||
+        process.env.PAYTM_UPI_VPA ||
+        process.env.MERCHANT_UPI_VPA ||
+        "BHARATPE.8Q0A0L4F5K89444@fbpe"
+      const returnUrl =
+        typeof input.returnUrl === "string" && input.returnUrl.startsWith("/")
+          ? input.returnUrl
+          : "/dashboard/wallet"
+
+      // Save Pending payment in DB BEFORE calling Create Order (Section 6 Rule 1)
+      const payment = {
+        paymentId: createId("PAY"),
+        applicationId: null,
+        userId: auth.user.id,
+        amount: amountRupees,
+        mode: "upi_qr",
+        status: "created",
+        orderId,
+        returnUrl,
+        vpa: defaultVpa,
+        expiresAt: Date.now() + 30 * 60 * 1000,
+        createdAt: now(),
+        updatedAt: now(),
+      }
+      db.payments.unshift(payment)
+      await saveDb(db)
+
+      let gatewayWarning = ""
 
       // 1. Prioritize AllAPI if configured
       if (allapiClient.isConfigured && String(process.env.DEMO_MODE).toLowerCase() !== "true") {
@@ -561,43 +558,34 @@ export async function handleWalletRoutes(context) {
             customerName: auth.user.name || "Retailer",
             customerMobile: mobile,
             customerEmail: auth.user.email || "customer@ldservicezone.in",
-            redirectUrl: `${process.env.PUBLIC_APP_URL || "https://ldservicezone.in"}/api/wallet/allapi-callback`,
+            redirectUrl:
+              process.env.ALLAPI_CALLBACK_URL ||
+              `${process.env.PUBLIC_APP_URL || "https://ldservicezone.in"}/api/wallet/allapi-callback`,
           })
 
-          if (allapiRes?.status === true && allapiRes?.results) {
+          if (allapiRes?.status === true && allapiRes?.results && !Array.isArray(allapiRes.results)) {
             const results = allapiRes.results
             const vpaMatch = String(results.upi_intent?.bhim || "").match(/[?&]pa=([^&]+)/i)
             const realMerchantVpa = vpaMatch
               ? decodeURIComponent(vpaMatch[1])
-              : (process.env.ALLAPI_MERCHANT_VPA || "BHARATPE.8Q0A0L4F5K89444@fbpe")
+              : defaultVpa
 
             const upiString =
               results.upi_intent?.bhim ||
               `upi://pay?pa=${encodeURIComponent(realMerchantVpa)}&pn=LD%20SERVICE%20ZONE&am=${amountRupees}&cu=INR&tn=Wallet%20Topup&tr=${orderId}`
             const expiresAt = Date.now() + 30 * 60 * 1000 // 30 minutes per AllAPI
 
-            const payment = {
-              paymentId: createId("PAY"),
-              applicationId: null,
-              userId: auth.user.id,
-              amount: amountRupees,
-              mode: "upi_qr",
+            Object.assign(payment, {
               provider: "allapi",
-              status: "created",
-              orderId,
-              returnUrl:
-                typeof input.returnUrl === "string" && input.returnUrl.startsWith("/")
-                  ? input.returnUrl
-                  : "/dashboard/wallet",
+              status: "pending",
               allapiTxnId: results.txn_id,
               paymentUrl: results.payment_url,
               upiIntent: results.upi_intent,
               qrImage: results.qr_image,
               merchantVpa: realMerchantVpa,
               expiresAt,
-              createdAt: now(),
-            }
-            db.payments.unshift(payment)
+              updatedAt: now(),
+            })
             await saveDb(db)
             syncPayment(payment)
 
@@ -619,36 +607,34 @@ export async function handleWalletRoutes(context) {
               isTestMode: false,
             })
           }
+
+          gatewayWarning = formatAllApiErrorMessage(allapiRes?.message)
+          payment.gatewayError = gatewayWarning
+          if (input.hostedOnly === true) {
+            payment.status = "failed"
+            payment.updatedAt = now()
+            await saveDb(db)
+            return respond(400, { error: gatewayWarning })
+          }
         } catch (err) {
+          gatewayWarning = formatAllApiErrorMessage(err?.message)
           console.error("AllAPI order creation error, falling back to static UPI QR:", err)
         }
       }
 
-      // 2. Existing fallback logic (Direct UPI QR / Demo)
-      const vpa =
-        process.env.ALLAPI_MERCHANT_VPA ||
-        process.env.PAYTM_UPI_VPA ||
-        process.env.MERCHANT_UPI_VPA ||
-        "BHARATPE.8Q0A0L4F5K89444@fbpe"
+      // 2. Fallback static UPI QR / Demo
+      const vpa = defaultVpa
       const merchantName = "LD SERVICE ZONE"
       const note = `WALLET-${auth.user.username || auth.user.id}-${orderId.slice(-6)}`
       const upiString = `upi://pay?pa=${encodeURIComponent(vpa)}&pn=${encodeURIComponent(merchantName)}&am=${amountRupees}&cu=INR&tn=${encodeURIComponent(note)}&tr=${orderId}`
       const expiresAt = Date.now() + 5 * 60 * 1000 // 5 minutes
 
-      const payment = {
-        paymentId: createId("PAY"),
-        applicationId: null,
-        userId: auth.user.id,
-        amount: amountRupees,
-        mode: "upi_qr",
-        status: "created",
-        orderId,
+      Object.assign(payment, {
         vpa,
         upiString,
         expiresAt,
-        createdAt: now(),
-      }
-      db.payments.unshift(payment)
+        updatedAt: now(),
+      })
       await saveDb(db)
       syncPayment(payment)
 
@@ -668,6 +654,7 @@ export async function handleWalletRoutes(context) {
         merchantName,
         expiresAt,
         isTestMode,
+        ...(gatewayWarning ? { gatewayWarning } : {}),
       })
     }
 
@@ -798,21 +785,32 @@ export async function handleWalletRoutes(context) {
       if (!payment) return respond(404, { error: "UPI wallet payment not found" })
 
       if (allapiClient.isConfigured && String(process.env.DEMO_MODE).toLowerCase() !== "true") {
-        try {
-          const txnStatus = await allapiClient.checkStatus(payment.orderId)
-          if (
-            txnStatus?.status !== true ||
-            String(txnStatus.results?.status).toLowerCase() !== "success"
-          ) {
-            return respond(400, {
-              error: "Payment has not been confirmed by the UPI gateway yet",
-            })
-          }
-        } catch (err) {
-          return respond(502, {
-            error: err.message || "Failed to verify transaction with AllAPI provider",
+        const outcome = await markAllApiOrderPaid({
+          db,
+          orderId: payment.orderId,
+          ensureWallet,
+          allapiClient,
+          audit,
+          saveDb,
+          syncPayment,
+          actorName: "AllAPI Verify",
+        })
+        if (outcome.status === "amount_mismatch") {
+          return respond(400, {
+            error: "Payment received but amount does not match the order. Our team will review it.",
+            status: "amount_mismatch",
           })
         }
+        if (outcome.status !== "paid") {
+          return respond(400, {
+            error: outcome.gatewayMessage || "Payment has not been confirmed by the UPI gateway yet",
+          })
+        }
+        return respond(200, {
+          ok: true,
+          wallet: outcome.wallet || ensureWallet(auth.user.id),
+          payment: outcome.payment || payment,
+        })
       } else if (paytmClient.isConfigured && String(process.env.DEMO_MODE).toLowerCase() !== "true") {
         try {
           const txnStatus = await paytmClient.checkStatus(payment.orderId)

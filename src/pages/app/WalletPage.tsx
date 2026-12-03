@@ -112,6 +112,12 @@ export default function WalletPage() {
         loadPendingOrders();
         setClaimOrderId(null);
         setClaimUtr("");
+      } else if (res.status === "amount_mismatch") {
+        setError(res.message || "Payment received but amount does not match the order. Our team will review it.");
+        loadPendingOrders();
+      } else if (res.status === "failed") {
+        setError(res.message || "Payment failed or expired at the gateway. Please create a new top-up order.");
+        loadPendingOrders();
       } else {
         setMessage("Payment status checked. It is still awaiting bank settlement. You can enter the 12-digit UTR below if debited.");
         loadPendingOrders();
@@ -146,6 +152,12 @@ export default function WalletPage() {
         await refreshWallet();
         await loadLedger();
         loadPendingOrders();
+      } else if (res.status === "amount_mismatch") {
+        setError(res.message || "Payment received but amount does not match the order. Our team will review it.");
+        loadPendingOrders();
+      } else if (res.status === "failed") {
+        setError(res.message || "Payment failed or expired at the gateway. Please create a new top-up order.");
+        loadPendingOrders();
       } else {
         setMessage(res.message || "UTR submitted for bank verification.");
         loadPendingOrders();
@@ -168,6 +180,12 @@ export default function WalletPage() {
     const topupOrder = params.get("orderId");
     if (topupStatus === "success") {
       setMessage(`Payment verified! ₹${topupAmt || ""} credited to your wallet successfully.`);
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (topupStatus === "amount_mismatch") {
+      setError("Payment received but amount does not match the order. Our team will review it.");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } else if (topupStatus === "failed") {
+      setError("Payment failed or was cancelled at the gateway. Please try again with a new top-up order.");
       window.history.replaceState({}, document.title, window.location.pathname);
     } else if (topupStatus === "pending") {
       setError("Payment verification is processing with the bank. If money was debited, your balance will reflect shortly.");
@@ -210,6 +228,14 @@ export default function WalletPage() {
         if (res.status === "paid") {
           clearInterval(pollIntervalRef.current);
           handlePaymentSuccess(res.wallet?.balance);
+        } else if (res.status === "amount_mismatch") {
+          clearInterval(pollIntervalRef.current);
+          setError(res.message || "Payment received but amount does not match the order. Our team will review it.");
+          setUpiOrder(null);
+        } else if (res.status === "failed") {
+          clearInterval(pollIntervalRef.current);
+          setError(res.message || "Payment failed or expired at the gateway. Please create a new top-up order.");
+          setUpiOrder(null);
         }
       } catch {
         // Silent poll error
@@ -917,6 +943,12 @@ export default function WalletPage() {
               ) : (
                 /* Active QR Code View */
                 <>
+                  {(upiOrder as UpiOrderDetails & { gatewayWarning?: string }).gatewayWarning && (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs text-left flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span>{(upiOrder as UpiOrderDetails & { gatewayWarning?: string }).gatewayWarning}</span>
+                    </div>
+                  )}
                   {/* High Quality Centered Dynamic QR Box */}
                   <div className="relative inline-block p-3.5 bg-white rounded-2xl border-2 border-slate-100 shadow-md">
                     <img

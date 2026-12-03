@@ -6,7 +6,11 @@ import {
   normalizeIndianMobile,
   sanitizeUser,
 } from "../lib/security.js"
-import { createAllApiClient } from "../services/allapiProvider.js"
+import {
+  createAllApiClient,
+  markAllApiOrderPaid,
+  reconcilePendingAllApiPayments,
+} from "../services/allapiProvider.js"
 import { createPaytmClient } from "../services/paytmProvider.js"
 import {
   ensureDistributorCollections,
@@ -331,6 +335,14 @@ export async function handleAdminRoutes(context) {
   // GET /api/admin/wallet/topups - List all top-up attempts with user details
   if (pathName === "/api/admin/wallet/topups" && req.method === "GET") {
     const allapiClient = createAllApiClient()
+    await reconcilePendingAllApiPayments({
+      db,
+      ensureWallet,
+      allapiClient,
+      audit,
+      saveDb,
+      syncPayment,
+    }).catch(() => {})
     const usersMap = new Map((db.users || []).map((u) => [u.id, u]))
     const topups = (db.payments || [])
       .filter((p) => !p.applicationId)
@@ -346,13 +358,17 @@ export async function handleAdminRoutes(context) {
           userEmail: u?.email || "",
           userRole: u?.role || "retailer",
           amount: p.amount,
+          receivedAmount: p.receivedAmount ?? null,
           status: p.status,
           mode: p.mode || "upi_qr",
           provider: p.provider || "upi_qr",
           submittedUtr: p.submittedUtr,
           submittedUtrAt: p.submittedUtrAt,
           utrNumber: p.utrNumber,
+          customerVpa: p.customerVpa || null,
+          paymentMode: p.paymentMode || null,
           gatewayPaymentId: p.gatewayPaymentId,
+          gatewayError: p.gatewayError || null,
           adminApprovedBy: p.adminApprovedBy,
           adminNote: p.adminNote,
           createdAt: p.createdAt,
@@ -444,59 +460,36 @@ export async function handleAdminRoutes(context) {
     }
 
     try {
-      const check = await allapiClient.checkStatus(orderId)
-      const isSuccess =
-        check?.status === true && String(check.results?.status).toLowerCase() === "success"
-
-      if (isSuccess && payment.status !== "paid") {
-        const targetUser = (db.users || []).find((u) => u.id === payment.userId)
-        payment.status = "paid"
-        payment.gatewayPaymentId =
-          check.results.txn_id ||
-          check.results.utr_number ||
-          `ALLAPI-${Date.now()}`
-        payment.utrNumber = check.results.utr_number
-        payment.paidAt = now()
-
-        if (targetUser) {
-          const wallet = ensureWallet(targetUser.id)
-          wallet.balance = Number((wallet.balance + Number(payment.amount)).toFixed(2))
-          wallet.updatedAt = now()
-          db.walletLedger.unshift({
-            id: createId("WL"),
-            userId: targetUser.id,
-            type: "credit",
-            amount: Number(payment.amount),
-            reference: payment.paymentId,
-            description: `AllAPI Verified by Admin (${orderId.slice(-6)})`,
-            status: "success",
-            createdAt: now(),
-            balanceAfter: wallet.balance,
-          })
-          if (audit) {
-            audit(db, auth.user, "ADMIN_GATEWAY_CHECK_CREDIT", "wallet", targetUser.id, {
-              amount: payment.amount,
-              orderId,
-              utrNumber: check.results.utr_number,
-            })
-          }
-        }
-        if (saveDb) await saveDb(db)
-        if (syncPayment) syncPayment(payment)
-
+      const outcome = await markAllApiOrderPaid({
+        db,
+        orderId,
+        ensureWallet,
+        allapiClient,
+        audit,
+        saveDb,
+        syncPayment,
+        actorName: auth.user.name || "Admin Gateway Check",
+      })
+      if (outcome.status === "paid") {
         return respond(200, {
           ok: true,
           status: "paid",
-          message: `Gateway confirmed! ₹${payment.amount} credited to retailer wallet.`,
-          gatewayResponse: check,
+          message: `Gateway confirmed! ₹${payment.amount} credited to partner wallet.`,
+        })
+      }
+      if (outcome.status === "amount_mismatch") {
+        return respond(400, {
+          error: "Payment received but amount does not match the order. Hold for manual review.",
+          status: "amount_mismatch",
+          receivedAmount: payment.receivedAmount,
+          expectedAmount: payment.amount,
         })
       }
 
       return respond(200, {
         ok: true,
-        status: payment.status,
-        message: `Gateway status: ${check?.results?.status || check?.message || "Pending"}`,
-        gatewayResponse: check,
+        status: outcome.status,
+        message: outcome.gatewayMessage || `Gateway status: ${outcome.state || "Pending"}`,
       })
     } catch (err) {
       return respond(502, { error: err.message || "Failed to query gateway" })

@@ -114,6 +114,43 @@ Local, preview, and production runs all use Supabase. Before handling real Aadha
 
 See `BACKEND_SETUP.md` for MSG91, Google Sheets and Razorpay setup. Secrets belong in `.env` and are never required in frontend code.
 
+## ALL API UPI Payment Gateway
+
+Wallet top-ups via UPI use the **ALL API (`https://allapi.in`)** gateway with server-side status verification, strict amount-matching in paise, idempotent crediting (`markAllApiOrderPaid`), and automatic reconciliation.
+
+### Environment Variables
+
+Set these in `.env` (local) and in **Vercel Project Settings -> Environment Variables** (production) — never commit real tokens:
+
+- `ALLAPI_TOKEN` — Merchant API token from **ALL API Dashboard -> Developers**
+- `ALLAPI_BASE_URL` — Gateway base URL (`https://allapi.in`)
+- `ALLAPI_CALLBACK_URL` — Public return & webhook callback URL (default in production: `https://ldservicezone.in/api/wallet/allapi-callback`)
+- `ALLAPI_MERCHANT_VPA` — Connected merchant UPI ID (used only if dynamic checkout falls back)
+- `DEMO_MODE` — Set to `false` in production (`true` enables simulated test payments)
+
+### Webhook & Redirect URL Setup
+
+1. Log in to the **ALL API Merchant Dashboard -> Developers**.
+2. Paste this **exact Webhook URL**:
+   ```text
+   https://ldservicezone.in/api/wallet/allapi-callback
+   ```
+3. Keep your merchant UPI account (e.g. Google Pay Business / BharatPe) active/linked in the ALL API dashboard so `/order/create` does not return `Merchant Not Active`.
+
+### Architecture Highlights
+
+- **Server-side verification (`markAllApiOrderPaid`)**: Browser return `POST` (`application/x-www-form-urlencoded`), server webhook `POST` (`multipart/form-data`), `/api/wallet/check-status`, and the 2-minute reconcile job all verify payment truth directly via `POST https://allapi.in/order/status` before crediting a wallet.
+- **Amount validation**: Expected order amount and gateway `txn_amount` are converted to integer paise and verified strictly; mismatches mark the order as `amount_mismatch` (`AmountMismatch` in `Payment` table) without crediting the wallet and log `ALLAPI_AMOUNT_MISMATCH`.
+- **Reconciliation**: Node server (`server.js`) runs `reconcilePendingAllApiPayments` every 2 minutes for `Pending` orders older than 2 minutes; serverless deployments also trigger throttled reconciliation on `POST/GET /api/wallet/reconcile`, `/api/wallet/pending-orders`, and `/api/admin/wallet/topups`.
+
+### How to Run a Test Payment
+
+1. **Automated test suite** (mocked ALL API endpoints including Return POST, Multipart Webhook, Idempotency, Reconcile, and `AmountMismatch` protection):
+   ```bash
+   npm test
+   ```
+2. **Live ₹1–₹300 sandbox check**: Ensure `ALLAPI_TOKEN` is set, the UPI merchant is **Active** in the ALL API dashboard, and `DEMO_MODE=false`. Open `/app/wallet`, click **+ Add Money** (UPI QR), complete payment on the hosted ALL API page, and confirm you return to `/app/wallet?topup=success&...` with your wallet credited once and your UTR visible in **Admin -> Transactions -> Wallet Top-Ups**.
+
 ## Digital Pulse public-page background
 
 The public Landing, Login, and Register routes share a reusable `AnimatedBackground` component at `src/components/background/AnimatedBackground.tsx`.
