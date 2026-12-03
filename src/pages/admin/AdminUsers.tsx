@@ -22,10 +22,12 @@ import {
   ExternalLink,
   KeyRound,
   RefreshCw,
+  Network,
 } from "lucide-react";
 
 export default function AdminUsers() {
   const [users, setUsers] = useState<any[]>([]);
+  const [distributorSettings, setDistributorSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -65,6 +67,7 @@ export default function AdminUsers() {
   const [retPassword, setRetPassword] = useState("");
   const [retInitialBalance, setRetInitialBalance] = useState("0");
   const [retCreatePanMitra, setRetCreatePanMitra] = useState(true);
+  const [retDistributorId, setRetDistributorId] = useState("");
   const [retBusy, setRetBusy] = useState(false);
   const [retError, setRetError] = useState("");
   const [createdRetailerCreds, setCreatedRetailerCreds] = useState<any | null>(null);
@@ -88,15 +91,27 @@ export default function AdminUsers() {
 
   // Role authorization modal state
   const [roleUser, setRoleUser] = useState<any | null>(null);
-  const [selectedRole, setSelectedRole] = useState<"retailer" | "admin">("admin");
+  const [selectedRole, setSelectedRole] = useState<"retailer" | "distributor" | "admin">("admin");
   const [selectedAdminRole, setSelectedAdminRole] = useState<"super_admin" | "verification_agent" | "support_staff">("verification_agent");
   const [roleBusy, setRoleBusy] = useState(false);
   const [roleError, setRoleError] = useState("");
   const [roleSuccess, setRoleSuccess] = useState("");
 
+  // Distributor config / assignment modal state
+  const [distModalUser, setDistModalUser] = useState<any | null>(null);
+  const [distCustomRate, setDistCustomRate] = useState("");
+  const [distFeeStatus, setDistFeeStatus] = useState<"paid" | "pending">("paid");
+  const [assignDistributorId, setAssignDistributorId] = useState("");
+  const [distModalBusy, setDistModalBusy] = useState(false);
+  const [distModalError, setDistModalError] = useState("");
+  const [distModalSuccess, setDistModalSuccess] = useState("");
+
   const loadUsers = () => {
     return api<any>("/admin/users")
-      .then((d) => setUsers(d.users || []))
+      .then((d) => {
+        setUsers(d.users || []);
+        if (d.distributorSettings) setDistributorSettings(d.distributorSettings);
+      })
       .catch((e) => setLoadError(e.message))
       .finally(() => setLoading(false));
   };
@@ -206,10 +221,59 @@ export default function AdminUsers() {
 
   const openRoleModal = (user: any) => {
     setRoleUser(user);
-    setSelectedRole(user.role === "admin" ? "admin" : "retailer");
+    setSelectedRole(
+      user.role === "admin"
+        ? "admin"
+        : user.role === "distributor"
+          ? "distributor"
+          : "retailer",
+    );
     setSelectedAdminRole(user.adminRole || "verification_agent");
     setRoleError("");
     setRoleSuccess("");
+  };
+
+  const openDistConfigModal = (user: any) => {
+    setDistModalUser(user);
+    setDistCustomRate(
+      user.distributorCommissionRate !== null && user.distributorCommissionRate !== undefined
+        ? String(user.distributorCommissionRate)
+        : "",
+    );
+    setDistFeeStatus(user.distributorFeeStatus === "pending" ? "pending" : "paid");
+    setAssignDistributorId(user.distributorId || "");
+    setDistModalError("");
+    setDistModalSuccess("");
+  };
+
+  const handleDistConfigSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!distModalUser) return;
+    setDistModalBusy(true);
+    setDistModalError("");
+    setDistModalSuccess("");
+    try {
+      const payload =
+        distModalUser.role === "distributor"
+          ? {
+              distributorCommissionRate: distCustomRate.trim() === "" ? null : Number(distCustomRate),
+              distributorFeeStatus: distFeeStatus,
+            }
+          : {
+              distributorId: assignDistributorId || null,
+            };
+      const res = await api<any>(`/admin/users/${distModalUser.id}/distributor`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+      setDistModalSuccess(res.message || "Distributor configuration updated!");
+      await loadUsers();
+      setTimeout(() => setDistModalUser(null), 1000);
+    } catch (err: any) {
+      setDistModalError(err?.message || "Failed to update distributor configuration");
+    } finally {
+      setDistModalBusy(false);
+    }
   };
 
   const closeRoleModal = () => {
@@ -258,6 +322,7 @@ export default function AdminUsers() {
     setRetPassword(`Retailer@${Math.floor(1000 + Math.random() * 9000)}`);
     setRetInitialBalance("0");
     setRetCreatePanMitra(true);
+    setRetDistributorId("");
     setRetError("");
     setCreatedRetailerCreds(null);
     setCopiedNotice(false);
@@ -284,6 +349,7 @@ export default function AdminUsers() {
           password: retPassword,
           initialBalance: Number(retInitialBalance || 0),
           createPanMitraVle: retCreatePanMitra,
+          distributorId: retDistributorId || undefined,
         }),
       });
       setCreatedRetailerCreds({
@@ -485,10 +551,32 @@ Please sign in to change your password and start transacting!`;
                             ? "Support Staff"
                             : "Super Admin"}
                       </span>
+                    ) : u.role === "distributor" ? (
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                          <Network className="w-3.5 h-3.5" />
+                          Distributor ({u.effectiveCommissionRate ?? 2}%)
+                        </span>
+                        <div className="text-[11px] text-slate-500">
+                          {u.retailerCount || 0} retailer(s)
+                          {u.distributorFeeStatus === "pending" && (
+                            <span className="ml-1.5 text-amber-700 font-semibold">
+                              · Fee Pending{u.distributorActivationUtr ? ` (UTR: ${u.distributorActivationUtr})` : ""}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
-                        Retailer
-                      </span>
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+                          Retailer
+                        </span>
+                        {u.distributorName && (
+                          <div className="text-[11px] text-indigo-600 font-medium">
+                            Under: {u.distributorName}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="px-5 py-4 capitalize">
@@ -531,6 +619,16 @@ Please sign in to change your password and start transacting!`;
                         >
                           <Shield className="w-3.5 h-3.5" />
                           Role
+                        </button>
+                      )}
+                      {isSuperAdmin && u.role !== "admin" && (
+                        <button
+                          onClick={() => openDistConfigModal(u)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors"
+                          title={u.role === "distributor" ? "Configure distributor commission & activation" : "Assign retailer to distributor"}
+                        >
+                          <Network className="w-3.5 h-3.5" />
+                          {u.role === "distributor" ? "Comm / ID" : "Assign Dist"}
                         </button>
                       )}
                       {isSuperAdmin && (
@@ -960,11 +1058,11 @@ Please sign in to change your password and start transacting!`;
                 <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block mb-1.5">
                   Platform Role
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setSelectedRole("retailer")}
-                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-sm font-semibold transition-all ${
+                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all ${
                       selectedRole === "retailer"
                         ? "border-blue-500 bg-blue-50/70 text-blue-700"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -974,8 +1072,19 @@ Please sign in to change your password and start transacting!`;
                   </button>
                   <button
                     type="button"
+                    onClick={() => setSelectedRole("distributor")}
+                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all ${
+                      selectedRole === "distributor"
+                        ? "border-indigo-500 bg-indigo-50/70 text-indigo-700"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+                    }`}
+                  >
+                    Distributor
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setSelectedRole("admin")}
-                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-sm font-semibold transition-all ${
+                    className={`flex items-center justify-center gap-2 py-2.5 rounded-xl border-2 text-xs font-semibold transition-all ${
                       selectedRole === "admin"
                         ? "border-purple-500 bg-purple-50/70 text-purple-700"
                         : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
@@ -1333,6 +1442,27 @@ Please sign in to change your password and start transacting!`;
                   </div>
                 </div>
 
+                {/* Optional Distributor Mapping */}
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    Map to Distributor (Optional)
+                  </label>
+                  <select
+                    value={retDistributorId}
+                    onChange={(e) => setRetDistributorId(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:border-blue-500 focus:outline-hidden"
+                  >
+                    <option value="">Direct Platform Retailer (No Distributor)</option>
+                    {users
+                      .filter((u) => u.role === "distributor")
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.businessName || d.username}) — {d.effectiveCommissionRate ?? 2}%
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
                 {/* Auto PanMitra UTI PSA Activation */}
                 <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200/80">
                   <label className="flex items-start gap-2.5 cursor-pointer">
@@ -1596,6 +1726,143 @@ Please sign in to change your password and start transacting!`;
                 </div>
               </form>
             )}
+          </div>
+        </div>
+      )}
+      {/* Distributor Configuration / Assignment Modal */}
+      {distModalUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !distModalBusy && setDistModalUser(null)}
+        >
+          <div
+            className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="font-display font-bold text-lg text-slate-900">
+                  {distModalUser.role === "distributor"
+                    ? "Distributor Commission & Activation"
+                    : "Assign Retailer to Distributor"}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {distModalUser.name} ({distModalUser.email})
+                </p>
+              </div>
+              <button
+                onClick={() => !distModalBusy && setDistModalUser(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {distModalError && (
+              <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                {distModalError}
+              </div>
+            )}
+            {distModalSuccess && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700">
+                {distModalSuccess}
+              </div>
+            )}
+
+            <form onSubmit={handleDistConfigSubmit} className="space-y-4">
+              {distModalUser.role === "distributor" ? (
+                <>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600 block mb-1">
+                      Custom Service Commission % (Leave blank for global default {distributorSettings?.defaultServiceCommissionRate ?? 2}%)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      step="0.1"
+                      value={distCustomRate}
+                      onChange={(e) => setDistCustomRate(e.target.value)}
+                      placeholder={`Global default (${distributorSettings?.defaultServiceCommissionRate ?? 2}%)`}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600 block mb-1.5">
+                      Distributor ID Fee Activation Status
+                    </label>
+                    {distModalUser.distributorActivationUtr && (
+                      <div className="mb-2 p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                        Submitted UTR: <b className="font-mono">{distModalUser.distributorActivationUtr}</b>
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setDistFeeStatus("paid")}
+                        className={`py-2 rounded-xl border text-xs font-semibold ${
+                          distFeeStatus === "paid"
+                            ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                            : "border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        Paid / Activated
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDistFeeStatus("pending")}
+                        className={`py-2 rounded-xl border text-xs font-semibold ${
+                          distFeeStatus === "pending"
+                            ? "border-amber-500 bg-amber-50 text-amber-700"
+                            : "border-slate-200 text-slate-600"
+                        }`}
+                      >
+                        Pending Payment
+                      </button>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="text-xs font-semibold text-slate-600 block mb-1">
+                    Select Parent Distributor
+                  </label>
+                  <select
+                    value={assignDistributorId}
+                    onChange={(e) => setAssignDistributorId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:border-indigo-500 focus:outline-hidden"
+                  >
+                    <option value="">None (Standalone Retailer)</option>
+                    {users
+                      .filter((u) => u.role === "distributor")
+                      .map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name} ({d.businessName || d.username}) — {d.effectiveCommissionRate ?? 2}%
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setDistModalUser(null)}
+                  disabled={distModalBusy}
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={distModalBusy}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {distModalBusy ? "Saving..." : "Save Configuration"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

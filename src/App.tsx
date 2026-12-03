@@ -26,6 +26,7 @@ const AnalyticsPage = lazy(() => import("./pages/app/AnalyticsPage"))
 const SupportPage = lazy(() => import("./pages/app/SupportPage"))
 const ProfilePage = lazy(() => import("./pages/app/ProfilePage"))
 const ApplicationsPage = lazy(() => import("./pages/app/ApplicationsPage"))
+const DistributorPage = lazy(() => import("./pages/app/DistributorPage"))
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"))
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"))
 const AdminTransactions = lazy(() => import("./pages/admin/AdminTransactions"))
@@ -148,12 +149,12 @@ function AppRoutes() {
         <Route path="/contact" element={<LegalPage initialTab="contact" />} />
         <Route path="/contact-us" element={<LegalPage initialTab="contact" />} />
 
-        {/* Retailer App */}
+        {/* Retailer & Distributor App */}
         <Route
           path="/dashboard"
           element={
             loggedIn ? (
-              role === "retailer" ? (
+              role === "retailer" || role === "distributor" ? (
                 <AppShell onLogout={logout} />
               ) : (
                 <Navigate to="/admin" replace />
@@ -167,7 +168,46 @@ function AppRoutes() {
             )
           }
         >
-          <Route index element={<Dashboard />} />
+          <Route
+            index
+            element={
+              role === "distributor" ? (
+                <DistributorPage initialTab="overview" />
+              ) : (
+                <Dashboard />
+              )
+            }
+          />
+          <Route
+            path="distributor/retailers"
+            element={
+              role === "distributor" ? (
+                <DistributorPage initialTab="retailers" />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
+            }
+          />
+          <Route
+            path="distributor/transfer"
+            element={
+              role === "distributor" ? (
+                <DistributorPage initialTab="transfer" />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
+            }
+          />
+          <Route
+            path="distributor/commissions"
+            element={
+              role === "distributor" ? (
+                <DistributorPage initialTab="commissions" />
+              ) : (
+                <Navigate to="/dashboard" replace />
+              )
+            }
+          />
           <Route path="wallet" element={<WalletPage />} />
           <Route path="recharge" element={<RechargePage />} />
           <Route path="services" element={<ServicesPage />} />

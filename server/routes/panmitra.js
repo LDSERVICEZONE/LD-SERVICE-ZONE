@@ -1,5 +1,6 @@
 import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
+import { creditDistributorCommission } from "../services/distributorService.js"
 
 export async function handlePanMitraRoutes(context) {
   const {
@@ -225,6 +226,18 @@ export async function handlePanMitraRoutes(context) {
         balanceAfter: wallet.balance,
       }
       db.walletLedger.unshift(txn)
+
+      creditDistributorCommission({
+        db,
+        ensureWallet,
+        user,
+        amount: totalCost,
+        serviceId: type === "2" ? "PANMITRA-ECOUPON" : "PANMITRA-PCOUPON",
+        serviceName: `PanMitra PAN Coupons (${quantity})`,
+        reference: txn.reference,
+        category: "service",
+        audit,
+      })
 
       if (audit) {
         audit(

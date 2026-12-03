@@ -21,12 +21,19 @@ export interface UserProfile {
   businessName?: string
   email: string
   mobile: string
-  role: "retailer" | "admin"
+  role: "retailer" | "distributor" | "admin"
   adminRole?: "super_admin" | "verification_agent" | "support_staff"
   status: string
   kycStatus: string
   emailVerifiedAt?: string
   createdAt: string
+  // Distributor extensions
+  referralCode?: string
+  distributorId?: string
+  distributorFeeStatus?: "paid" | "pending"
+  distributorSignupFeeAmount?: number
+  distributorCommissionRate?: number | null
+  distributorActivationUtr?: string
   // Product-specific identity extensions
   panmitraVleId?: string
   panMitraVleId?: string
@@ -48,7 +55,7 @@ export interface AppContextType {
   // Auth state
   user: UserProfile | null
   token: string
-  role: "retailer" | "admin"
+  role: "retailer" | "distributor" | "admin"
   loggedIn: boolean
   authLoading: boolean
   authError: string
@@ -60,6 +67,7 @@ export interface AppContextType {
   isAdmin: boolean
   isSuperAdmin: boolean
   isRetailer: boolean
+  isDistributor: boolean
   isStaff: boolean
   hasVleId: boolean
   vleId: string | null
@@ -90,14 +98,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const [walletLoading, setWalletLoading] = useState<boolean>(false)
 
   const loggedIn = Boolean(token && user)
-  const role: "retailer" | "admin" =
-    user?.role === "admin" ? "admin" : "retailer"
+  const role: "retailer" | "distributor" | "admin" =
+    user?.role === "admin"
+      ? "admin"
+      : user?.role === "distributor"
+        ? "distributor"
+        : "retailer"
   const isAdmin = user?.role === "admin"
   const isSuperAdmin = Boolean(
     user?.role === "admin" &&
       (user?.adminRole === "super_admin" || !user?.adminRole),
   )
   const isRetailer = user?.role === "retailer"
+  const isDistributor = user?.role === "distributor"
   const isStaff = Boolean(
     user?.role === "admin" &&
       (user?.adminRole === "verification_agent" ||
@@ -243,6 +256,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
     isAdmin,
     isSuperAdmin,
     isRetailer,
+    isDistributor,
     isStaff,
     hasVleId,
     vleId,
@@ -278,6 +292,7 @@ export function useAuth() {
     isAdmin,
     isSuperAdmin,
     isRetailer,
+    isDistributor,
     isStaff,
     hasVleId,
     vleId,
@@ -295,6 +310,7 @@ export function useAuth() {
     isAdmin,
     isSuperAdmin,
     isRetailer,
+    isDistributor,
     isStaff,
     hasVleId,
     vleId,

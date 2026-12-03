@@ -5,8 +5,9 @@
 
 -- 1. Custom Enums
 DO $$ BEGIN
-  CREATE TYPE "UserRole" AS ENUM ('RETAILER', 'ADMIN');
+  CREATE TYPE "UserRole" AS ENUM ('RETAILER', 'DISTRIBUTOR', 'ADMIN');
 EXCEPTION WHEN duplicate_object THEN null; END $$;
+ALTER TYPE "UserRole" ADD VALUE IF NOT EXISTS 'DISTRIBUTOR';
 
 DO $$ BEGIN
   CREATE TYPE "ApplicationStatus" AS ENUM ('PAYMENT_PENDING', 'SUBMITTED', 'PROCESSING', 'ACCEPTED', 'REJECTED', 'COMPLETED');
@@ -41,10 +42,12 @@ CREATE TABLE IF NOT EXISTS "User" (
   "emailVerifiedAt" TIMESTAMPTZ,
   "supabaseUserId" TEXT UNIQUE,
   "mobileVerifiedAt" TIMESTAMPTZ,
+  "distributorId" TEXT,
   "createdAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "supabaseUserId" TEXT UNIQUE;
+ALTER TABLE "User" ADD COLUMN IF NOT EXISTS "distributorId" TEXT;
 
 CREATE TABLE IF NOT EXISTS "RetailerProfile" (
   "id" TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,

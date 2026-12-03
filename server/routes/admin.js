@@ -8,6 +8,11 @@ import {
 } from "../lib/security.js"
 import { createAllApiClient } from "../services/allapiProvider.js"
 import { createPaytmClient } from "../services/paytmProvider.js"
+import {
+  ensureDistributorCollections,
+  getDistributorSettings,
+  getEffectiveDistributorRate,
+} from "../services/distributorService.js"
 
 export async function handleAdminRoutes(context) {
   const { req, res, pathName, url, db, send, saveDb, audit, requireAuth, ensureWallet, syncPayment, provider, config } = context
@@ -73,8 +78,80 @@ export async function handleAdminRoutes(context) {
     })
   }
 
+  if (pathName === "/api/admin/distributor-settings" && req.method === "GET") {
+    ensureDistributorCollections(db)
+    return respond(200, {
+      ok: true,
+      settings: getDistributorSettings(db),
+    })
+  }
+
+  if (pathName === "/api/admin/distributor-settings" && req.method === "POST") {
+    if (!isSuperAdmin) {
+      return respond(403, {
+        error: "Only Super Admin is authorized to update distributor commission & fee settings.",
+      })
+    }
+    ensureDistributorCollections(db)
+    const input = await parseJson(req)
+    const current = getDistributorSettings(db)
+
+    const parseRate = (val, fallback) => {
+      if (val === undefined || val === null || val === "") return fallback
+      const n = Number(val)
+      if (!Number.isFinite(n) || n < 0 || n > 50) return NaN
+      return Number(n.toFixed(2))
+    }
+    const parseFee = (val, fallback) => {
+      if (val === undefined || val === null || val === "") return fallback
+      const n = Number(val)
+      if (!Number.isFinite(n) || n < 0 || n > 100000) return NaN
+      return Number(n.toFixed(2))
+    }
+
+    const serviceRate = parseRate(input?.defaultServiceCommissionRate, current.defaultServiceCommissionRate)
+    const rechargeRate = parseRate(input?.rechargeCommissionRate, current.rechargeCommissionRate)
+    const signupFee = parseFee(input?.distributorSignupFee, current.distributorSignupFee)
+    const retailerFee = parseFee(input?.retailerCreationFee, current.retailerCreationFee)
+
+    if (Number.isNaN(serviceRate) || Number.isNaN(rechargeRate)) {
+      return respond(400, { error: "Commission rates must be between 0% and 50%." })
+    }
+    if (Number.isNaN(signupFee) || Number.isNaN(retailerFee)) {
+      return respond(400, { error: "ID fees must be ₹0 or greater." })
+    }
+
+    db.distributorSettings = {
+      defaultServiceCommissionRate: serviceRate,
+      rechargeCommissionRate: rechargeRate,
+      distributorSignupFee: signupFee,
+      retailerCreationFee: retailerFee,
+      deductRetailerFeeFromDistributor:
+        input?.deductRetailerFeeFromDistributor !== undefined
+          ? Boolean(input.deductRetailerFeeFromDistributor)
+          : current.deductRetailerFeeFromDistributor,
+      updatedAt: now(),
+      updatedBy: auth.user.email || auth.user.id,
+    }
+
+    if (audit) {
+      audit(db, auth.user, "DISTRIBUTOR_SETTINGS_UPDATED", "settings", "distributorSettings", db.distributorSettings)
+    }
+    if (saveDb) await saveDb(db)
+
+    return respond(200, {
+      ok: true,
+      message: "Distributor settings updated successfully.",
+      settings: getDistributorSettings(db),
+    })
+  }
+
   if (pathName === "/api/admin/commissions" && req.method === "GET") {
+    ensureDistributorCollections(db)
     const rows = db.commissionLedger
+      .slice()
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    const distributorRows = (db.distributorCommissionLedger || [])
       .slice()
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     return respond(200, {
@@ -90,7 +167,11 @@ export async function handleAdminRoutes(context) {
         (total, row) => total + Number(row.userCommission || 0),
         0,
       ),
+      totalDistributorCommission: distributorRows
+        .filter((r) => r.status !== "reversed")
+        .reduce((total, row) => total + Number(row.commissionAmount || 0), 0),
       rows,
+      distributorRows,
     })
   }
 
@@ -142,6 +223,7 @@ export async function handleAdminRoutes(context) {
     return respond(200, {
       users: db.users.length,
       retailers: db.users.filter((user) => user.role === "retailer").length,
+      distributors: db.users.filter((user) => user.role === "distributor").length,
       applications: db.applications.length,
       payments: db.payments.filter((payment) => payment.status === "paid")
         .length,
@@ -155,11 +237,29 @@ export async function handleAdminRoutes(context) {
   }
 
   if (pathName === "/api/admin/users" && req.method === "GET") {
+    ensureDistributorCollections(db)
+    const usersById = new Map((db.users || []).map((u) => [u.id, u]))
+    const retailerCountMap = new Map()
+    for (const u of db.users || []) {
+      if (u.role === "retailer" && u.distributorId) {
+        retailerCountMap.set(u.distributorId, (retailerCountMap.get(u.distributorId) || 0) + 1)
+      }
+    }
     return respond(200, {
-      users: db.users.map((user) => ({
-        ...sanitizeUser(user),
-        wallet: ensureWallet(user.id).balance,
-      })),
+      distributorSettings: getDistributorSettings(db),
+      users: db.users.map((user) => {
+        const parentDist = user.distributorId ? usersById.get(user.distributorId) : null
+        return {
+          ...sanitizeUser(user),
+          wallet: ensureWallet(user.id).balance,
+          distributorName: parentDist ? parentDist.name || parentDist.businessName || parentDist.username : null,
+          retailerCount: user.role === "distributor" ? retailerCountMap.get(user.id) || 0 : 0,
+          effectiveCommissionRate:
+            user.role === "distributor"
+              ? getEffectiveDistributorRate(db, user, "service")
+              : null,
+        }
+      }),
     })
   }
 
@@ -493,8 +593,8 @@ export async function handleAdminRoutes(context) {
       ? String(input.adminRole).trim()
       : targetUser.adminRole
 
-    if (!["retailer", "admin"].includes(newRole)) {
-      return respond(400, { error: "Role must be 'retailer' or 'admin'." })
+    if (!["retailer", "distributor", "admin"].includes(newRole)) {
+      return respond(400, { error: "Role must be 'retailer', 'distributor', or 'admin'." })
     }
     if (
       newRole === "admin" &&
@@ -537,6 +637,11 @@ export async function handleAdminRoutes(context) {
     } else {
       delete targetUser.adminRole
     }
+    if (newRole === "distributor") {
+      targetUser.referralCode = targetUser.referralCode || targetUser.username || targetUser.id
+      targetUser.distributorFeeStatus = "paid"
+      delete targetUser.distributorId
+    }
     targetUser.updatedAt = now()
 
     if (audit) {
@@ -556,6 +661,82 @@ export async function handleAdminRoutes(context) {
     })
   }
 
+  // PATCH /api/admin/users/:userId/distributor - Configure distributor commission, fee status, or assign parent distributor
+  if (/^\/api\/admin\/users\/[^/]+\/distributor$/.test(pathName) && req.method === "PATCH") {
+    if (!isSuperAdmin) {
+      return respond(403, {
+        error: "Only Super Admin is authorized to modify distributor assignments or commission rates.",
+      })
+    }
+    ensureDistributorCollections(db)
+    const targetUserId = pathName.split("/")[4]
+    const targetUser = db.users.find((u) => u.id === targetUserId)
+    if (!targetUser) return respond(404, { error: "User not found." })
+
+    const input = await parseJson(req)
+    if (targetUser.role === "distributor") {
+      if (input.distributorCommissionRate !== undefined) {
+        if (input.distributorCommissionRate === null || input.distributorCommissionRate === "") {
+          delete targetUser.distributorCommissionRate
+        } else {
+          const rate = Number(input.distributorCommissionRate)
+          if (!Number.isFinite(rate) || rate < 0 || rate > 50) {
+            return respond(400, { error: "Commission rate must be between 0% and 50%." })
+          }
+          targetUser.distributorCommissionRate = Number(rate.toFixed(2))
+        }
+      }
+      if (input.distributorFeeStatus !== undefined) {
+        if (!["paid", "pending"].includes(input.distributorFeeStatus)) {
+          return respond(400, { error: "Fee status must be 'paid' or 'pending'." })
+        }
+        targetUser.distributorFeeStatus = input.distributorFeeStatus
+        if (input.distributorFeeStatus === "paid") {
+          targetUser.distributorFeePaidAt = now()
+          targetUser.distributorFeeMode = targetUser.distributorFeeMode || "admin_approved"
+        }
+      }
+      targetUser.referralCode = targetUser.referralCode || targetUser.username || targetUser.id
+    } else if (targetUser.role === "retailer") {
+      const nextDistId =
+        input.distributorId === null || input.distributorId === "" || input.distributorId === "none"
+          ? null
+          : String(input.distributorId).trim()
+      if (nextDistId) {
+        const distUser = db.users.find((u) => u.id === nextDistId && u.role === "distributor")
+        if (!distUser) {
+          return respond(404, { error: "Selected distributor account not found." })
+        }
+        targetUser.distributorId = distUser.id
+      } else {
+        delete targetUser.distributorId
+      }
+    } else {
+      return respond(400, { error: "Distributor configuration applies only to distributor or retailer accounts." })
+    }
+
+    targetUser.updatedAt = now()
+    if (audit) {
+      audit(db, auth.user, "ADMIN_DISTRIBUTOR_CONFIG_UPDATED", "user", targetUser.id, {
+        role: targetUser.role,
+        distributorId: targetUser.distributorId || null,
+        distributorCommissionRate: targetUser.distributorCommissionRate ?? null,
+        distributorFeeStatus: targetUser.distributorFeeStatus || null,
+      })
+    }
+    if (saveDb) await saveDb(db)
+
+    return respond(200, {
+      ok: true,
+      message: "Distributor configuration updated successfully.",
+      user: sanitizeUser(targetUser),
+      effectiveCommissionRate:
+        targetUser.role === "distributor"
+          ? getEffectiveDistributorRate(db, targetUser, "service")
+          : null,
+    })
+  }
+
   // POST /api/admin/retailer (1-Click Onboard Retailer)
   if (pathName === "/api/admin/retailer" && req.method === "POST") {
     const input = await parseJson(req)
@@ -571,6 +752,13 @@ export async function handleAdminRoutes(context) {
     const pincode = String(input.pincode || "751001").trim()
     const initialBalance = Number(input.initialBalance || 0)
     const createPanMitraVle = Boolean(input.createPanMitraVle)
+    const requestedDistId = input.distributorId ? String(input.distributorId).trim() : ""
+    const mappedDistributor = requestedDistId
+      ? db.users.find((u) => u.id === requestedDistId && u.role === "distributor")
+      : null
+    if (requestedDistId && !mappedDistributor) {
+      return respond(404, { error: "Selected distributor account not found." })
+    }
 
     if (!name) return respond(400, { error: "Retailer full name is required." })
     if (!email || !isEmail(email)) return respond(400, { error: "Valid Gmail or Email address is required." })
@@ -603,6 +791,7 @@ export async function handleAdminRoutes(context) {
       state,
       pincode,
       role: "retailer",
+      ...(mappedDistributor ? { distributorId: mappedDistributor.id } : {}),
       status: "active",
       kycStatus: "verified",
       emailVerifiedAt: now(),

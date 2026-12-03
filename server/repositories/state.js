@@ -17,6 +17,15 @@ export const EMPTY_STATE = {
   helpRequests: [],
   services: [],
   pendingSignups: [],
+  distributorCommissionLedger: [],
+  distributorTransfers: [],
+  distributorSettings: {
+    defaultServiceCommissionRate: 2,
+    rechargeCommissionRate: 0,
+    distributorSignupFee: 199,
+    retailerCreationFee: 49,
+    deductRetailerFeeFromDistributor: true,
+  },
 }
 
 export function createStateRepository(config) {
@@ -112,6 +121,11 @@ export function createStateRepository(config) {
           state.users = state.users.map((existing) => {
             const rel = relationalMap.get(existing.id)
             if (!rel) return existing
+            const relRole = String(rel.role || "").toLowerCase()
+            const preservedRole =
+              existing.role === "distributor" && relRole === "retailer"
+                ? "distributor"
+                : relRole || existing.role || "retailer"
             return {
               ...existing,
               email: rel.email || existing.email,
@@ -119,7 +133,7 @@ export function createStateRepository(config) {
               passwordHash: rel.passwordHash || existing.passwordHash,
               name: rel.name || existing.name,
               businessName: rel.businessName || existing.businessName,
-              role: String(rel.role || existing.role || "RETAILER").toLowerCase(),
+              role: preservedRole,
               status: rel.active === false ? "suspended" : (existing.status || "active"),
               emailVerifiedAt: rel.emailVerifiedAt || existing.emailVerifiedAt,
               mobileVerifiedAt: rel.mobileVerifiedAt || existing.mobileVerifiedAt,
@@ -474,7 +488,7 @@ export function createStateRepository(config) {
 
             for (const user of users) {
               try {
-                const userResponse = await fetch(
+                let userResponse = await fetch(
                   `${supabaseUrl}/rest/v1/User?on_conflict=id`,
                   {
                     method: "POST",
@@ -485,6 +499,23 @@ export function createStateRepository(config) {
                     body: JSON.stringify(user),
                   },
                 )
+                // Graceful fallback if Postgres UserRole enum has not yet added 'DISTRIBUTOR'
+                if (!userResponse.ok && user.role === "DISTRIBUTOR") {
+                  const errText = await userResponse.text().catch(() => "")
+                  if (/invalid input value for enum|UserRole/i.test(errText)) {
+                    userResponse = await fetch(
+                      `${supabaseUrl}/rest/v1/User?on_conflict=id`,
+                      {
+                        method: "POST",
+                        headers: {
+                          ...authHeaders,
+                          Prefer: "resolution=merge-duplicates,return=minimal",
+                        },
+                        body: JSON.stringify({ ...user, role: "RETAILER" }),
+                      },
+                    )
+                  }
+                }
                 if (!userResponse.ok) {
                   const errText = await userResponse.text().catch(() => "")
                   console.warn(`Supabase User sync notice (${userResponse.status}) for ${user.id}: ${errText}`)

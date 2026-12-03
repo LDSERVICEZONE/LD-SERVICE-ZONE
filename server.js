@@ -22,6 +22,14 @@ import { handleWalletRoutes } from "./server/routes/wallet.js"
 import { handleRechargeRoutes } from "./server/routes/recharge.js"
 import { handlePanMitraRoutes } from "./server/routes/panmitra.js"
 import { handleApiniceRoutes, seedApiniceServices } from "./server/routes/apinice.js"
+import { handleDistributorRoutes } from "./server/routes/distributor.js"
+import {
+  creditDistributorCommission,
+  ensureDistributorCollections,
+  findDistributorByCode,
+  getDistributorSettings,
+  reverseDistributorCommission,
+} from "./server/services/distributorService.js"
 import { createStateRepository } from "./server/repositories/state.js"
 import { SERVICE_SEED } from "./server/data/serviceCatalog.js"
 import { createRazorpayClient } from "./server/services/razorpay.js"
@@ -441,7 +449,25 @@ function updateApplicationByAdmin(db, app, input, actor) {
   let commissionReversed = false
   if (input.status === "completed" && !app.commissionCredited) {
     commissionCredited = creditApplicationCommission(db, app)
-  } else if (input.status === "rejected" && app.commissionCredited) {
+    const applicantUser = (db.users || []).find((u) => u.id === app.userId)
+    if (applicantUser) {
+      const distComm = creditDistributorCommission({
+        db,
+        ensureWallet,
+        user: applicantUser,
+        amount: Number(app.customerPrice || 0),
+        serviceId: app.serviceId,
+        serviceName: app.serviceName,
+        reference: app.applicationId,
+        category: "service",
+        audit,
+      })
+      if (distComm) {
+        app.distributorCommission = distComm.commissionAmount
+        app.distributorCommissionCredited = true
+      }
+    }
+  } else if (input.status === "rejected" && (app.commissionCredited || app.distributorCommissionCredited)) {
     // Automatically reverse credited commission upon application rejection
     if (app.userCommission > 0) {
       const wallet = ensureWallet(app.userId)
@@ -467,6 +493,16 @@ function updateApplicationByAdmin(db, app, input, actor) {
         adminCommission: -Number(app.adminCommission || 0),
         createdAt: now(),
       })
+    }
+    if (app.distributorCommissionCredited) {
+      reverseDistributorCommission({
+        db,
+        ensureWallet,
+        reference: app.applicationId,
+        reason: "Application rejected",
+        audit,
+      })
+      app.distributorCommissionCredited = false
     }
     app.commissionCredited = false
     commissionReversed = true
@@ -519,6 +555,7 @@ function ensureWallet(userId) {
 }
 function normalizeDb(db) {
   seedAdmin(db)
+  ensureDistributorCollections(db)
   for (const user of db.users) {
     if (user.role === "admin") {
       if (
@@ -555,6 +592,9 @@ function normalizeDb(db) {
           user.username =
             digits.length >= 5 ? `LD${digits.slice(-5)}` : "LD10001"
         }
+      }
+      if (user.role === "distributor" && !user.referralCode) {
+        user.referralCode = user.username || user.id
       }
     }
     ensureWallet(user.id)
@@ -608,15 +648,48 @@ async function promotePendingSignup(db, pending, authUser) {
     await persistRelationalUser(existing)
     return existing
   }
+  const distSettings = getDistributorSettings(db)
+  const signupRole =
+    pending.role === "distributor" || authUser?.user_metadata?.role === "distributor"
+      ? "distributor"
+      : "retailer"
+  const username = pending.username || `LD${Math.floor(10000 + Math.random() * 90000)}`
+  let resolvedDistributorId = null
+  if (signupRole === "retailer") {
+    const candidateDist = pending.distributorId
+      ? db.users.find((u) => u.id === pending.distributorId && u.role === "distributor")
+      : pending.referredByCode
+        ? findDistributorByCode(db, pending.referredByCode)
+        : null
+    if (candidateDist) {
+      resolvedDistributorId = candidateDist.id
+    }
+  }
   const user = {
     id: id("USR"),
-    username: pending.username || `LD${Math.floor(10000 + Math.random() * 90000)}`,
+    username,
     supabaseUserId: authUser.id,
     name: pending.name,
     businessName: pending.businessName,
     email: pending.email,
     mobile: normalizeIndianMobile(pending.mobile),
-    role: "retailer",
+    role: signupRole,
+    ...(signupRole === "distributor"
+      ? {
+          referralCode: username,
+          distributorSignupFeeAmount: distSettings.distributorSignupFee,
+          distributorFeeStatus:
+            distSettings.distributorSignupFee > 0 ? "pending" : "paid",
+        }
+      : {
+          ...(resolvedDistributorId ? { distributorId: resolvedDistributorId } : {}),
+          ...(distSettings.retailerCreationFee > 0
+            ? {
+                retailerFeeAmount: distSettings.retailerCreationFee,
+                retailerFeeStatus: "pending",
+              }
+            : {}),
+        }),
     status: "active",
     kycStatus: "pending",
     passwordHash: pending.passwordHash,
@@ -838,6 +911,19 @@ export async function handleRequest(req, res) {
       },
     })
     if (applicationHandled) return
+    const distributorHandled = await handleDistributorRoutes({
+      req,
+      res,
+      pathName,
+      url,
+      db,
+      send,
+      saveDb,
+      requireAuth,
+      audit,
+      ensureWallet,
+    })
+    if (distributorHandled) return
     const walletHandled = await handleWalletRoutes({
       req,
       res,

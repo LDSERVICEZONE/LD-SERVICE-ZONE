@@ -2,6 +2,7 @@ import crypto from "node:crypto"
 import { parseJson } from "../lib/http.js"
 import { now } from "../lib/ids.js"
 import { sanitizeUser } from "../lib/security.js"
+import { isPartnerRole } from "../services/distributorService.js"
 
 const ALLOWED_DOCUMENT_TYPES = new Set([
   "application/pdf",
@@ -187,9 +188,10 @@ export async function handleKycRoutes(context) {
     const auth = requireAuth(req, res, db, "admin")
     if (!auth) return true
     const rows = db.users
-      .filter((user) => user.role === "retailer")
+      .filter((user) => isPartnerRole(user.role))
       .map((user) => ({
         id: user.id,
+        role: user.role,
         name: user.name,
         businessName: user.businessName,
         email: user.email,
@@ -244,7 +246,7 @@ export async function handleKycRoutes(context) {
     }
     const userId = pathName.split("/").pop()
     const user = db.users.find(
-      (candidate) => candidate.id === userId && candidate.role === "retailer",
+      (candidate) => candidate.id === userId && isPartnerRole(candidate.role),
     )
     if (!user) return respond(404, { error: "User not found" })
     const input = await parseJson(req)

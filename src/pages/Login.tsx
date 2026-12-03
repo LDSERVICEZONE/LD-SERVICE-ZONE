@@ -254,7 +254,7 @@ export default function Login({ onLogin }: Props) {
         <div className="w-full max-w-md">
           <div className="rounded-3xl border border-white/10 bg-white/[0.06] backdrop-blur p-8 shadow-2xl">
             <h1 className="text-3xl font-display font-bold text-white">Welcome back 👋</h1>
-            <p className="text-white/40 text-sm mt-1 mb-5">Sign in to your retailer or admin account.</p>
+            <p className="text-white/40 text-sm mt-1 mb-5">Sign in to your retailer, distributor, or admin account.</p>
 
             {/* Mode Switcher Tabs */}
             <div className="flex rounded-xl bg-white/5 p-1 border border-white/10 mb-6">

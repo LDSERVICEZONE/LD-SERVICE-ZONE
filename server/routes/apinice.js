@@ -1,6 +1,7 @@
 import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
 import { apiniceProvider } from "../services/apiniceProvider.js"
+import { creditDistributorCommission } from "../services/distributorService.js"
 
 export const DEFAULT_APINICE_SERVICES = [
   {
@@ -845,10 +846,30 @@ export async function handleApiniceRoutes(context) {
     db,
     send,
     saveDb,
-    audit,
+    audit: baseAudit,
     requireAuth,
     ensureWallet,
   } = context
+
+  // Automatically settle parent distributor commission alongside every APINice SERVICE_PURCHASE
+  const audit = (targetDb, actor, action, entity, entityId, meta = {}) => {
+    if (typeof baseAudit === "function") {
+      baseAudit(targetDb, actor, action, entity, entityId, meta)
+    }
+    if (action === "SERVICE_PURCHASE") {
+      creditDistributorCommission({
+        db: targetDb,
+        ensureWallet,
+        user: actor,
+        amount: meta?.amount,
+        serviceId: meta?.serviceId,
+        serviceName: meta?.serviceName,
+        reference: entityId,
+        category: "service",
+        audit: baseAudit,
+      })
+    }
+  }
 
   if (!pathName.startsWith("/api/apinice")) {
     return false

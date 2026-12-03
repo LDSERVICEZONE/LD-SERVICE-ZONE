@@ -9,6 +9,10 @@ import {
   sanitizeUser,
   verifyPassword,
 } from "../lib/security.js"
+import {
+  findDistributorByCode,
+  isPartnerRole,
+} from "../services/distributorService.js"
 
 const AUTH_PREFIX = "/api/auth/"
 const RATE_LIMIT_WINDOW = 15 * 60_000
@@ -66,6 +70,24 @@ export async function handleAuthRoutes(context) {
     const mobile = normalizeIndianMobile(input.mobile)
     const password = String(input.password || "")
     const businessName = String(input.businessName || "").trim()
+    const rawRole = String(input.role || input.accountType || "retailer").trim().toLowerCase()
+    if (!["retailer", "distributor"].includes(rawRole)) {
+      return respond(400, {
+        error: "Invalid account type. Choose Retailer or Distributor.",
+      })
+    }
+    const referralInput = String(
+      input.referralCode || input.ref || input.distributorCode || "",
+    ).trim()
+    const referredDistributor =
+      rawRole === "retailer" && referralInput
+        ? findDistributorByCode(db, referralInput)
+        : null
+    if (rawRole === "retailer" && referralInput && !referredDistributor) {
+      return respond(400, {
+        error: "Invalid distributor referral code. Leave blank or verify the distributor ID.",
+      })
+    }
     if (!name || !businessName || !email || !mobile || password.length < 8) {
       return respond(400, {
         error:
@@ -146,6 +168,7 @@ export async function handleAuthRoutes(context) {
         name,
         businessName,
         mobile,
+        role: rawRole,
       })
       if (!supabaseUser?.id) {
         throw new Error(
@@ -162,6 +185,9 @@ export async function handleAuthRoutes(context) {
         businessName,
         email,
         mobile,
+        role: rawRole,
+        distributorId: referredDistributor?.id || null,
+        referredByCode: referralInput || null,
         passwordHash: hashPassword(password),
         createdAt: now(),
         emailVerified: false,
@@ -172,6 +198,7 @@ export async function handleAuthRoutes(context) {
         supabaseUserId: supabaseUser.id,
         email,
         username: generatedUsername,
+        role: rawRole,
         message:
           `Account created with Member ID ${generatedUsername}. Check your email for the 6-digit verification code or confirmation link.`,
       })
@@ -194,6 +221,9 @@ export async function handleAuthRoutes(context) {
               businessName,
               email,
               mobile,
+              role: rawRole,
+              distributorId: referredDistributor?.id || null,
+              referredByCode: referralInput || null,
               passwordHash: hashPassword(password),
               createdAt: now(),
               emailVerified: false,
@@ -270,6 +300,7 @@ export async function handleAuthRoutes(context) {
               authExisting.user_metadata?.businessName || "Retailer Business",
             email,
             mobile: authExisting.user_metadata?.mobile || "",
+            role: authExisting.user_metadata?.role === "distributor" ? "distributor" : "retailer",
             passwordHash: null,
             createdAt: now(),
             emailVerified: false,
@@ -393,6 +424,7 @@ export async function handleAuthRoutes(context) {
               authExisting.user_metadata?.businessName || "Retailer Business",
             email,
             mobile: authExisting.user_metadata?.mobile || "",
+            role: authExisting.user_metadata?.role === "distributor" ? "distributor" : "retailer",
             passwordHash: null,
             createdAt: now(),
             emailVerified: false,
@@ -556,11 +588,11 @@ export async function handleAuthRoutes(context) {
     const user = db.users.find(
       (candidate) =>
         String(candidate.email || "").toLowerCase() === email &&
-        candidate.role === "retailer",
+        isPartnerRole(candidate.role),
     )
     if (!user) {
       return respond(404, {
-        error: "No retailer account was found for this email or mobile",
+        error: "No partner account was found for this email or mobile",
       })
     }
     if (!user.emailVerifiedAt) {
@@ -682,7 +714,7 @@ export async function handleAuthRoutes(context) {
       })
     }
     if (
-      user.role !== "retailer" ||
+      !isPartnerRole(user.role) ||
       !user.emailVerifiedAt ||
       !authUser?.email_confirmed_at
     ) {
@@ -872,6 +904,7 @@ export async function handleAuthRoutes(context) {
               authExisting.user_metadata?.businessName || "Retailer Business",
             email: credentialEmail,
             mobile: authExisting.user_metadata?.mobile || "",
+            role: authExisting.user_metadata?.role === "distributor" ? "distributor" : "retailer",
             passwordHash: null,
             createdAt: now(),
             emailVerified: true,
@@ -885,7 +918,7 @@ export async function handleAuthRoutes(context) {
     }
 
     let authenticatedWithSupabase = false
-    if (user?.role === "retailer" && user.supabaseUserId) {
+    if (isPartnerRole(user?.role) && user.supabaseUserId) {
       if (!config.supabaseUrl || !config.supabaseAnonKey) {
         return respond(503, {
           error: "Authentication service is not configured",
@@ -928,7 +961,7 @@ export async function handleAuthRoutes(context) {
       return respond(401, { error: "Invalid email or password" })
     }
     if (!user) return respond(401, { error: "Invalid email or password" })
-    if (user.role === "retailer" && !user.emailVerifiedAt) {
+    if (isPartnerRole(user.role) && !user.emailVerifiedAt) {
       return respond(403, {
         error:
           "Please verify your email from the confirmation code or link sent to your inbox before signing in",
@@ -936,7 +969,7 @@ export async function handleAuthRoutes(context) {
         email: user.email,
       })
     }
-    if (user.role === "retailer" && authenticatedWithSupabase) {
+    if (isPartnerRole(user.role) && authenticatedWithSupabase) {
       try {
         const authCheck = await supabaseRequest(
           `/auth/v1/admin/users/${user.supabaseUserId}`,

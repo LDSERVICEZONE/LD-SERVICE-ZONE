@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Outlet, NavLink, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
+  ArrowRightLeft,
   BarChart3,
   Building2,
   CreditCard,
@@ -14,6 +15,7 @@ import {
   PanelLeftOpen,
   Search,
   Smartphone,
+  TrendingUp,
   User,
   Users,
   WalletCards,
@@ -26,7 +28,7 @@ interface Props {
   onLogout?: () => void;
 }
 
-const NAV = [
+const RETAILER_NAV = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { group: "Money" },
   { label: "Wallet", path: "/dashboard/wallet", icon: WalletCards },
@@ -42,12 +44,28 @@ const NAV = [
   { label: "Profile & KYC", path: "/dashboard/profile", icon: User },
 ];
 
+const DISTRIBUTOR_NAV = [
+  { label: "Distributor Hub", path: "/dashboard", icon: LayoutDashboard },
+  { group: "Network" },
+  { label: "My Retailers", path: "/dashboard/distributor/retailers", icon: Users },
+  { label: "Fund Transfer", path: "/dashboard/distributor/transfer", icon: ArrowRightLeft },
+  { label: "Commissions", path: "/dashboard/distributor/commissions", icon: TrendingUp },
+  { group: "Money & Services" },
+  { label: "Wallet", path: "/dashboard/wallet", icon: WalletCards },
+  { label: "All Services", path: "/dashboard/services", icon: LayoutGrid },
+  { label: "My Applications", path: "/dashboard/applications", icon: FileText },
+  { group: "Support & Account" },
+  { label: "Support", path: "/dashboard/support", icon: Headphones },
+  { label: "Profile & KYC", path: "/dashboard/profile", icon: User },
+];
+
 export default function AppShell({ onLogout }: Props) {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, isDistributor } = useAuth();
   const { wallet } = useWallet();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [searchOpen, setSearchOpen] = useState(false);
+  const navItems = isDistributor ? DISTRIBUTOR_NAV : RETAILER_NAV;
 
   useEffect(() => {
     const fn = (e: KeyboardEvent) => {
@@ -89,13 +107,15 @@ export default function AppShell({ onLogout }: Props) {
               <p className="font-display font-bold text-white text-sm">
                 LD SERVICE ZONE
               </p>
-              <p className="text-white/30 text-[10px]">Partner Portal</p>
+              <p className="text-white/30 text-[10px]">
+                {isDistributor ? "Distributor Portal" : "Partner Portal"}
+              </p>
             </div>
           )}
         </div>
 
         <nav aria-label="Retailer navigation" className="flex-1 overflow-y-auto py-3 px-2">
-          {NAV.map((item, i) =>
+          {navItems.map((item, i) =>
             "group" in item ? (
               <div
                 key={i}
@@ -243,6 +263,7 @@ export default function AppShell({ onLogout }: Props) {
 
       {searchOpen && (
         <SearchModal
+          isDistributor={isDistributor}
           onClose={() => setSearchOpen(false)}
           navigate={navigate}
         />
@@ -252,15 +273,24 @@ export default function AppShell({ onLogout }: Props) {
 }
 
 function SearchModal({
+  isDistributor,
   onClose,
   navigate,
 }: {
+  isDistributor: boolean;
   onClose: () => void;
   navigate: (path: string) => void;
 }) {
   const [q, setQ] = useState("");
   const items = [
-    { label: "Dashboard", path: "/dashboard", keywords: "overview home" },
+    ...(isDistributor
+      ? [
+          { label: "Distributor Hub", path: "/dashboard", keywords: "distributor network overview" },
+          { label: "My Retailers", path: "/dashboard/distributor/retailers", keywords: "retailers add onboard network" },
+          { label: "Fund Transfer", path: "/dashboard/distributor/transfer", keywords: "send balance transfer wallet" },
+          { label: "Commissions", path: "/dashboard/distributor/commissions", keywords: "earnings 2% commission ledger" },
+        ]
+      : [{ label: "Dashboard", path: "/dashboard", keywords: "overview home" }]),
     { label: "Wallet", path: "/dashboard/wallet", keywords: "money balance add" },
     { label: "Recharge", path: "/dashboard/recharge", keywords: "mobile dth" },
     {

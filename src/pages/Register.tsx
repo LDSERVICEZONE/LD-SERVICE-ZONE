@@ -18,6 +18,19 @@ export default function Register({ onLogin }: Props) {
     mobile: "",
     password: "",
     confirm: "",
+    accountType: "retailer" as "retailer" | "distributor",
+    referralCode: "",
+  });
+  const [distConfig, setDistConfig] = useState<{
+    distributorSignupFee: number;
+    retailerCreationFee: number;
+    defaultServiceCommissionRate: number;
+    referrer: { id: string; name: string; businessName: string; referralCode: string } | null;
+  }>({
+    distributorSignupFee: 199,
+    retailerCreationFee: 49,
+    defaultServiceCommissionRate: 2,
+    referrer: null,
   });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -31,16 +44,37 @@ export default function Register({ onLogin }: Props) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  // Check if routed here with an unconfirmed email from login
+  // Check if routed here with an unconfirmed email from login or ?ref= distributor code
   useEffect(() => {
     document.title = "Partner Registration & Retailer Onboarding — LD SERVICE ZONE";
+    const params = new URLSearchParams(location.search);
+    const refParam = (params.get("ref") || "").trim();
+    const roleParam = params.get("role") === "distributor" ? "distributor" : "retailer";
+    if (refParam) {
+      setForm((f) => ({ ...f, referralCode: refParam, accountType: "retailer" }));
+    } else if (params.get("role") === "distributor") {
+      setForm((f) => ({ ...f, accountType: roleParam }));
+    }
+    api<any>(`/public/distributor-config${refParam ? `?ref=${encodeURIComponent(refParam)}` : ""}`)
+      .then((res) => {
+        if (res?.ok) {
+          setDistConfig({
+            distributorSignupFee: Number(res.distributorSignupFee ?? 199),
+            retailerCreationFee: Number(res.retailerCreationFee ?? 49),
+            defaultServiceCommissionRate: Number(res.defaultServiceCommissionRate ?? 2),
+            referrer: res.referrer || null,
+          });
+        }
+      })
+      .catch(() => {});
+
     const state = location.state as { email?: string; verifyOnly?: boolean } | null;
     if (state?.email) {
       setForm((f) => ({ ...f, email: state.email || "" }));
       setPending(true);
       setSuccess("Enter the verification code sent to your email.");
     }
-  }, [location.state]);
+  }, [location.state, location.search]);
 
   // Countdown timer for resend cooldown
   useEffect(() => {
@@ -82,6 +116,8 @@ export default function Register({ onLogin }: Props) {
           email,
           mobile,
           password: form.password,
+          accountType: form.accountType,
+          referralCode: form.accountType === "retailer" ? form.referralCode.trim() : "",
         }),
       });
       setForm((v) => ({ ...v, email }));
@@ -186,7 +222,51 @@ export default function Register({ onLogin }: Props) {
 
               {error && <Notice tone="error">{error}</Notice>}
 
+              {distConfig.referrer && form.accountType === "retailer" && (
+                <div className="mb-4 rounded-xl border border-indigo-400/30 bg-indigo-500/15 px-3.5 py-2.5 text-xs text-indigo-200 flex items-center gap-2">
+                  <CheckCircle2 size={15} className="text-indigo-300 shrink-0" />
+                  <span>
+                    Joining under Distributor: <strong className="text-white">{distConfig.referrer.businessName}</strong> ({distConfig.referrer.referralCode})
+                  </span>
+                </div>
+              )}
+
               <form onSubmit={submit} className="grid sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-white/60 text-xs font-semibold uppercase tracking-wider mb-1.5">
+                    Account Type
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, accountType: "retailer" })}
+                      className={`rounded-xl border px-3.5 py-3 text-left transition ${
+                        form.accountType === "retailer"
+                          ? "border-blue-400 bg-blue-500/20 text-white"
+                          : "border-white/10 bg-white/5 text-white/60 hover:text-white"
+                      }`}
+                    >
+                      <div className="text-sm font-bold">Retailer ID</div>
+                      <div className="text-[11px] text-white/60 mt-0.5">
+                        Shop / CSC partner · All services{distConfig.retailerCreationFee > 0 ? ` (ID Fee ₹${distConfig.retailerCreationFee})` : ""}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, accountType: "distributor" })}
+                      className={`rounded-xl border px-3.5 py-3 text-left transition ${
+                        form.accountType === "distributor"
+                          ? "border-indigo-400 bg-indigo-500/20 text-white"
+                          : "border-white/10 bg-white/5 text-white/60 hover:text-white"
+                      }`}
+                    >
+                      <div className="text-sm font-bold">Distributor ID</div>
+                      <div className="text-[11px] text-white/60 mt-0.5">
+                        Earn {distConfig.defaultServiceCommissionRate}% on retailers{distConfig.distributorSignupFee > 0 ? ` · Fee ₹${distConfig.distributorSignupFee}` : ""}
+                      </div>
+                    </button>
+                  </div>
+                </div>
                 <Field
                   label="Full Name"
                   placeholder="Enter full name"
@@ -233,6 +313,29 @@ export default function Register({ onLogin }: Props) {
                   onToggle={() => setShowConfirm((v) => !v)}
                   onChange={(v) => setForm({ ...form, confirm: v })}
                 />
+                {form.accountType === "retailer" && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-white/60 text-xs font-semibold uppercase tracking-wider mb-1.5">
+                      Distributor Referral Code (Optional)
+                    </label>
+                    <input
+                      aria-label="Distributor Referral Code"
+                      type="text"
+                      placeholder="e.g. LD12345 (leave blank if joining directly)"
+                      value={form.referralCode}
+                      onChange={(e) => setForm({ ...form, referralCode: e.target.value })}
+                      onBlur={() => {
+                        const code = form.referralCode.trim();
+                        api<any>(`/public/distributor-config${code ? `?ref=${encodeURIComponent(code)}` : ""}`)
+                          .then((res) => {
+                            if (res?.ok) setDistConfig((prev) => ({ ...prev, referrer: res.referrer || null }));
+                          })
+                          .catch(() => {});
+                      }}
+                      className="w-full rounded-xl bg-white/5 border border-white/10 px-4 py-3 text-white placeholder-white/25 outline-none focus:border-blue-500/60 transition"
+                    />
+                  </div>
+                )}
                 <label className="sm:col-span-2 flex items-start gap-2 text-xs text-white/50 cursor-pointer">
                   <input required type="checkbox" className="mt-0.5 accent-blue-600 rounded" />
                   <span>

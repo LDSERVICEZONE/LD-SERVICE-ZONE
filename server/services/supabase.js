@@ -106,8 +106,9 @@ export function createSupabaseService(config) {
     return fs.existsSync(file) ? fs.readFileSync(file) : null
   }
 
-  async function createUser({ email, password, name, businessName, mobile }) {
+  async function createUser({ email, password, name, businessName, mobile, role = "retailer" }) {
     if (!url || !anonKey) throw new Error("Supabase Auth is not configured")
+    const safeRole = role === "distributor" ? "distributor" : "retailer"
     const response = await fetch(`${url}/auth/v1/signup`, {
       method: "POST",
       headers: { apikey: anonKey, "Content-Type": "application/json" },
@@ -118,7 +119,7 @@ export function createSupabaseService(config) {
           name,
           businessName: businessName || name,
           mobile,
-          role: "retailer",
+          role: safeRole,
         },
         options: { email_redirect_to: `${publicAppUrl}/login` },
       }),
@@ -188,7 +189,21 @@ export function createSupabaseService(config) {
 
   async function persistUser(user) {
     if (dataStore !== "supabase") return
-    const response = await fetch(`${url}/rest/v1/User?on_conflict=id`, {
+    const payload = {
+      id: user.id,
+      email: user.email,
+      mobile: user.mobile,
+      passwordHash: user.passwordHash || null,
+      name: user.name,
+      businessName: user.businessName || null,
+      role: String(user.role || "retailer").toUpperCase(),
+      active: user.status === "active",
+      emailVerifiedAt: user.emailVerifiedAt || null,
+      supabaseUserId: user.supabaseUserId || null,
+      createdAt: user.createdAt || now(),
+      updatedAt: now(),
+    }
+    let response = await fetch(`${url}/rest/v1/User?on_conflict=id`, {
       method: "POST",
       headers: {
         apikey: serviceRoleKey,
@@ -196,21 +211,23 @@ export function createSupabaseService(config) {
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates,return=minimal",
       },
-      body: JSON.stringify({
-        id: user.id,
-        email: user.email,
-        mobile: user.mobile,
-        passwordHash: user.passwordHash || null,
-        name: user.name,
-        businessName: user.businessName || null,
-        role: String(user.role || "retailer").toUpperCase(),
-        active: user.status === "active",
-        emailVerifiedAt: user.emailVerifiedAt || null,
-        supabaseUserId: user.supabaseUserId || null,
-        createdAt: user.createdAt || now(),
-        updatedAt: now(),
-      }),
+      body: JSON.stringify(payload),
     })
+    if (!response.ok && payload.role === "DISTRIBUTOR") {
+      const errText = await response.text().catch(() => "")
+      if (/invalid input value for enum|UserRole/i.test(errText)) {
+        response = await fetch(`${url}/rest/v1/User?on_conflict=id`, {
+          method: "POST",
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=merge-duplicates,return=minimal",
+          },
+          body: JSON.stringify({ ...payload, role: "RETAILER" }),
+        })
+      }
+    }
     if (!response.ok) {
       throw new Error(`Supabase User profile write failed (${response.status})`)
     }

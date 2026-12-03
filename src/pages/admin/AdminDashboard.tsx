@@ -17,7 +17,7 @@ export default function AdminDashboard() {
   useEffect(() => {
     api<any>("/admin/stats")
       .then(setStats)
-      .catch(e => setLoadError(e.message))
+      .catch((e) => setLoadError(e.message))
       .finally(() => setLoading(false));
   }, []);
 
@@ -37,10 +37,11 @@ export default function AdminDashboard() {
         <div className="h-28 bg-white rounded-2xl animate-pulse" />
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             {[
               ["Users", s.users || 0],
               ["Retailers", s.retailers || 0],
+              ["Distributors", s.distributors || 0],
               ["Applications", s.applications || 0],
               [
                 "Recorded Revenue",

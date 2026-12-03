@@ -9,12 +9,25 @@ import {
   AlertTriangle,
   Info,
   Sparkles,
+  Users,
 } from "lucide-react";
 
 export default function AdminSettings() {
   const [health, setHealth] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // Distributor commission & fee settings state
+  const [distSettings, setDistSettings] = useState({
+    defaultServiceCommissionRate: "2",
+    rechargeCommissionRate: "0",
+    distributorSignupFee: "199",
+    retailerCreationFee: "49",
+    deductRetailerFeeFromDistributor: true,
+  });
+  const [distBusy, setDistBusy] = useState(false);
+  const [distSaved, setDistSaved] = useState(false);
+  const [distError, setDistError] = useState("");
 
   // Announcement state
   const [annText, setAnnText] = useState("");
@@ -34,8 +47,44 @@ export default function AdminSettings() {
           setAnnActive(res.announcement.active !== false);
         }
       }).catch(() => {}),
+      api<any>("/admin/distributor-settings").then((res) => {
+        if (res?.settings) {
+          setDistSettings({
+            defaultServiceCommissionRate: String(res.settings.defaultServiceCommissionRate ?? 2),
+            rechargeCommissionRate: String(res.settings.rechargeCommissionRate ?? 0),
+            distributorSignupFee: String(res.settings.distributorSignupFee ?? 199),
+            retailerCreationFee: String(res.settings.retailerCreationFee ?? 49),
+            deductRetailerFeeFromDistributor: res.settings.deductRetailerFeeFromDistributor !== false,
+          });
+        }
+      }).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, []);
+
+  const handleSaveDistSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDistBusy(true);
+    setDistSaved(false);
+    setDistError("");
+    try {
+      await api<any>("/admin/distributor-settings", {
+        method: "POST",
+        body: JSON.stringify({
+          defaultServiceCommissionRate: Number(distSettings.defaultServiceCommissionRate),
+          rechargeCommissionRate: Number(distSettings.rechargeCommissionRate),
+          distributorSignupFee: Number(distSettings.distributorSignupFee),
+          retailerCreationFee: Number(distSettings.retailerCreationFee),
+          deductRetailerFeeFromDistributor: distSettings.deductRetailerFeeFromDistributor,
+        }),
+      });
+      setDistSaved(true);
+      setTimeout(() => setDistSaved(false), 3000);
+    } catch (err: any) {
+      setDistError(err.message || "Failed to update distributor settings");
+    } finally {
+      setDistBusy(false);
+    }
+  };
 
   const handleSaveAnnouncement = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -187,6 +236,145 @@ export default function AdminSettings() {
         </form>
       </section>
 
+      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-xs space-y-4">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+            <Users className="w-5 h-5" />
+          </span>
+          <div>
+            <h2 className="font-display font-bold text-base text-slate-900">
+              Distributor Commission & ID Fee Settings
+            </h2>
+            <p className="text-xs text-slate-500">
+              Configure default distributor margins (default 2% on services), ID creation fees, and wallet rules.
+            </p>
+          </div>
+        </div>
+
+        {distError && (
+          <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{distError}</span>
+          </div>
+        )}
+        {distSaved && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Distributor commission & fee settings saved!</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveDistSettings} className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Default Distributor Commission on All Services (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.1"
+                required
+                value={distSettings.defaultServiceCommissionRate}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, defaultServiceCommissionRate: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Applies to APINice, PanMitra & Citizen Services unless overridden per distributor.
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Distributor Commission on Mobile / DTH Recharge (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.1"
+                required
+                value={distSettings.rechargeCommissionRate}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, rechargeCommissionRate: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Kept separate from services (default 0% while Pay2All recharge is paused).
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Distributor ID Registration Fee (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={distSettings.distributorSignupFee}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, distributorSignupFee: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Retailer Creation ID Fee (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={distSettings.retailerCreationFee}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, retailerCreationFee: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={distSettings.deductRetailerFeeFromDistributor}
+              onChange={(e) =>
+                setDistSettings({ ...distSettings, deductRetailerFeeFromDistributor: e.target.checked })
+              }
+              className="mt-0.5 rounded accent-indigo-600"
+            />
+            <div className="text-xs">
+              <span className="font-semibold text-slate-900 block">
+                Deduct Retailer Creation Fee (₹{distSettings.retailerCreationFee || 0}) from Distributor Wallet
+              </span>
+              <span className="text-slate-500 text-[11px]">
+                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. Turn off if retailers should be onboarded without debiting the distributor.
+              </span>
+            </div>
+          </label>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={distBusy}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs transition disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {distBusy ? "Saving..." : "Save Distributor Settings"}
+            </button>
+          </div>
+        </form>
+      </section>
+
       <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5">
         <h2 className="font-semibold mb-4 text-base">Backend Integrations</h2>
         {loading ? (
@@ -214,6 +402,145 @@ export default function AdminSettings() {
             ))}
           </div>
         )}
+      </section>
+
+      <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5 shadow-xs space-y-4">
+        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <span className="p-2 rounded-xl bg-indigo-50 text-indigo-600">
+            <Users className="w-5 h-5" />
+          </span>
+          <div>
+            <h2 className="font-display font-bold text-base text-slate-900">
+              Distributor Commission & ID Fee Settings
+            </h2>
+            <p className="text-xs text-slate-500">
+              Configure default distributor margins (default 2% on services), ID creation fees, and wallet rules.
+            </p>
+          </div>
+        </div>
+
+        {distError && (
+          <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{distError}</span>
+          </div>
+        )}
+        {distSaved && (
+          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-700 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>Distributor commission & fee settings saved!</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSaveDistSettings} className="space-y-4">
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Default Distributor Commission on All Services (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.1"
+                required
+                value={distSettings.defaultServiceCommissionRate}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, defaultServiceCommissionRate: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Applies to APINice, PanMitra & Citizen Services unless overridden per distributor.
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Distributor Commission on Mobile / DTH Recharge (%)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                step="0.1"
+                required
+                value={distSettings.rechargeCommissionRate}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, rechargeCommissionRate: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                Kept separate from services (default 0% while Pay2All recharge is paused).
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Distributor ID Registration Fee (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={distSettings.distributorSignupFee}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, distributorSignupFee: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Retailer Creation ID Fee (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={distSettings.retailerCreationFee}
+                onChange={(e) =>
+                  setDistSettings({ ...distSettings, retailerCreationFee: e.target.value })
+                }
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:border-indigo-500 focus:outline-hidden"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={distSettings.deductRetailerFeeFromDistributor}
+              onChange={(e) =>
+                setDistSettings({ ...distSettings, deductRetailerFeeFromDistributor: e.target.checked })
+              }
+              className="mt-0.5 rounded accent-indigo-600"
+            />
+            <div className="text-xs">
+              <span className="font-semibold text-slate-900 block">
+                Deduct Retailer Creation Fee (₹{distSettings.retailerCreationFee || 0}) from Distributor Wallet
+              </span>
+              <span className="text-slate-500 text-[11px]">
+                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. Turn off if retailers should be onboarded without debiting the distributor.
+              </span>
+            </div>
+          </label>
+
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={distBusy}
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-xs transition disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" />
+              {distBusy ? "Saving..." : "Save Distributor Settings"}
+            </button>
+          </div>
+        </form>
       </section>
 
       <section className="bg-white rounded-2xl border border-[#E2E8F0] p-5">

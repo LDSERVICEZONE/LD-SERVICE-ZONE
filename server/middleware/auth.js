@@ -22,9 +22,17 @@ export function createAuthMiddleware(send) {
       send(res, 401, { error: "Authentication required" })
       return null
     }
-    if (role && auth.user.role !== role) {
-      send(res, 403, { error: "Admin access required" })
-      return null
+    if (role) {
+      const allowed = Array.isArray(role) ? role : [role]
+      if (!allowed.includes(auth.user.role)) {
+        send(res, 403, {
+          error:
+            allowed.length === 1 && allowed[0] === "admin"
+              ? "Admin access required"
+              : "You are not authorized to access this resource",
+        })
+        return null
+      }
     }
     return auth
   }
