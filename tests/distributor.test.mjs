@@ -313,8 +313,9 @@ test("pending distributor cannot onboard retailers until ₹199 activation fee i
   assert.equal(act.data.wallet.balance, 101);
 });
 
-test("distributor creates retailer deducting ₹49 creation fee + initial transfer and obeys one-way transfer rules", async () => {
-  // Primary dist has ₹500; creating retailer with ₹100 initial balance deducts ₹49 + ₹100 = ₹149 -> remaining ₹351
+test("distributor creates retailer without debiting ₹49 from distributor and deducts ₹49 from retailer wallet", async () => {
+  // Primary dist has ₹500; creating retailer with ₹100 initial balance deducts ONLY ₹100 from distributor -> remaining ₹400
+  // The ₹49 Retailer ID charge is deducted automatically from the Retailer's own wallet (100 - 49 = ₹51)
   const created = await request("/distributor/retailers", {
     token: "dist-token",
     body: {
@@ -326,21 +327,28 @@ test("distributor creates retailer deducting ₹49 creation fee + initial transf
     },
   });
   assert.equal(created.status, 201);
-  assert.equal(created.data.creationFeeDeducted, 49);
-  assert.equal(created.data.distributorWallet.balance, 351);
+  assert.equal(created.data.creationFeeDeducted, 0);
+  assert.equal(created.data.distributorWallet.balance, 400);
   assert.equal(created.data.user.distributorId, "USR-DIST-1");
+  assert.equal(created.data.user.retailerFeeStatus, "paid");
 
-  // One-way transfer of ₹51 -> Distributor becomes ₹300
+  // One-way transfer of ₹100 -> Distributor becomes ₹300
   const transfer = await request("/distributor/transfer", {
     token: "dist-token",
     body: {
       retailerId: created.data.user.id,
-      amount: 51,
+      amount: 100,
       note: "Cash deposit",
     },
   });
   assert.equal(transfer.status, 200);
   assert.equal(transfer.data.wallet.balance, 300);
+
+  const retailersAfter = await request("/distributor/retailers", { token: "dist-token" });
+  assert.equal(retailersAfter.status, 200);
+  const onboardedRow = retailersAfter.data.retailers.find((r) => r.id === created.data.user.id);
+  assert.equal(onboardedRow.walletBalance, 151);
+  assert.equal(onboardedRow.retailerFeeStatus, "paid");
 
   // Debit attempt from retailer must be rejected ("Debit rahibani distributor ra")
   const debitBlocked = await request("/distributor/transfer", {
@@ -444,8 +452,38 @@ test("distributor earns automatic 2% commission on APINice, PanMitra, and comple
 });
 
 test("super admin can change global and per-distributor commission %, fees, and toggle distributor fee deduction", async () => {
-  // Update global rate to 5% and toggle off distributor fee deduction
+  // Update global rate to 5% and toggle ON distributor fee deduction
   const updateSettings = await request("/admin/distributor-settings", {
+    token: "admin-token",
+    body: {
+      defaultServiceCommissionRate: 5,
+      rechargeCommissionRate: 0,
+      distributorSignupFee: 199,
+      retailerCreationFee: 49,
+      deductRetailerFeeFromDistributor: true,
+    },
+  });
+  assert.equal(updateSettings.status, 200);
+  assert.equal(updateSettings.data.settings.defaultServiceCommissionRate, 5);
+  assert.equal(updateSettings.data.settings.deductRetailerFeeFromDistributor, true);
+
+  // With toggle ON, creating a retailer deducts ₹49 from distributor wallet
+  const preDist = await request("/distributor/summary", { token: "dist-token" });
+  const paidCreate = await request("/distributor/retailers", {
+    token: "dist-token",
+    body: {
+      name: "Admin Toggle Fee Shop",
+      email: "togglededuct@example.test",
+      mobile: "9876500055",
+      initialBalance: 0,
+    },
+  });
+  assert.equal(paidCreate.status, 201);
+  assert.equal(paidCreate.data.creationFeeDeducted, 49);
+  assert.equal(paidCreate.data.distributorWallet.balance, Number((preDist.data.wallet.balance - 49).toFixed(2)));
+
+  // Toggle back OFF (retailer pays ₹49 from own wallet when funded)
+  const resetToggle = await request("/admin/distributor-settings", {
     token: "admin-token",
     body: {
       defaultServiceCommissionRate: 5,
@@ -455,24 +493,35 @@ test("super admin can change global and per-distributor commission %, fees, and 
       deductRetailerFeeFromDistributor: false,
     },
   });
-  assert.equal(updateSettings.status, 200);
-  assert.equal(updateSettings.data.settings.defaultServiceCommissionRate, 5);
-  assert.equal(updateSettings.data.settings.deductRetailerFeeFromDistributor, false);
+  assert.equal(resetToggle.status, 200);
 
-  // With toggle OFF, creating a retailer deducts ₹0 from distributor wallet
-  const preDist = await request("/distributor/summary", { token: "dist-token" });
-  const freeCreate = await request("/distributor/retailers", {
+  const zeroBalanceRetailer = await request("/distributor/retailers", {
     token: "dist-token",
     body: {
-      name: "Zero Fee Deducted Shop",
-      email: "nodeduct@example.test",
-      mobile: "9876500055",
+      name: "Retailer Pays Own Fee Shop",
+      email: "retailerownfee@example.test",
+      mobile: "9876500066",
       initialBalance: 0,
     },
   });
-  assert.equal(freeCreate.status, 201);
-  assert.equal(freeCreate.data.creationFeeDeducted, 0);
-  assert.equal(freeCreate.data.distributorWallet.balance, preDist.data.wallet.balance);
+  assert.equal(zeroBalanceRetailer.status, 201);
+  assert.equal(zeroBalanceRetailer.data.creationFeeDeducted, 0);
+  assert.equal(zeroBalanceRetailer.data.user.retailerFeeStatus, "pending");
+
+  // Funding retailer wallet with ₹100 via admin credit automatically deducts ₹49 ID charge from retailer's wallet -> ₹51
+  const fundRetailer = await request("/admin/wallet/adjust", {
+    token: "admin-token",
+    body: {
+      userId: zeroBalanceRetailer.data.user.id,
+      type: "credit",
+      amount: 100,
+      reason: "Test topup",
+    },
+  });
+  assert.equal(fundRetailer.status, 200);
+  assert.equal(fundRetailer.data.wallet.balance, 51);
+
+  const distBalBeforeCommission = (await request("/distributor/summary", { token: "dist-token" })).data.wallet.balance;
 
   // Set custom per-distributor override rate of 10% for USR-DIST-1
   const customRateRes = await request("/admin/users/USR-DIST-1/distributor", {
@@ -491,7 +540,7 @@ test("super admin can change global and per-distributor commission %, fees, and 
   assert.equal(apiRes.status, 200);
 
   const postDist = await request("/distributor/summary", { token: "dist-token" });
-  assert.equal(postDist.data.wallet.balance, Number((preDist.data.wallet.balance + 1.0).toFixed(2)));
+  assert.equal(postDist.data.wallet.balance, Number((distBalBeforeCommission + 1.0).toFixed(2)));
 
   // Super Admin can assign solo retailer to USR-DIST-1 and promote another user to distributor
   const assignRes = await request("/admin/users/USR-RET-SOLO/distributor", {

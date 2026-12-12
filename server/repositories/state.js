@@ -24,7 +24,7 @@ export const EMPTY_STATE = {
     rechargeCommissionRate: 0,
     distributorSignupFee: 199,
     retailerCreationFee: 49,
-    deductRetailerFeeFromDistributor: true,
+    deductRetailerFeeFromDistributor: false,
   },
 }
 

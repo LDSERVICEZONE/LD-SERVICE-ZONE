@@ -16,6 +16,7 @@ import {
   ensureDistributorCollections,
   getDistributorSettings,
   getEffectiveDistributorRate,
+  settlePendingRetailerIdFee,
 } from "../services/distributorService.js"
 
 export async function handleAdminRoutes(context) {
@@ -320,6 +321,9 @@ export async function handleAdminRoutes(context) {
         balanceAfter: wallet.balance,
       })
     }
+    if (type === "credit") {
+      settlePendingRetailerIdFee({ db, ensureWallet, user: targetUser, audit })
+    }
     if (saveDb) {
       await saveDb(db)
     }
@@ -434,6 +438,7 @@ export async function handleAdminRoutes(context) {
         balanceAfter: wallet.balance,
       })
     }
+    settlePendingRetailerIdFee({ db, ensureWallet, user: targetUser, audit })
     if (saveDb) await saveDb(db)
     if (syncPayment) syncPayment(payment)
 

@@ -112,7 +112,7 @@ export default function DistributorPage({ initialTab = "overview" }: Props) {
     defaultServiceCommissionRate: 2,
     distributorSignupFee: 199,
     retailerCreationFee: 49,
-    deductRetailerFeeFromDistributor: true,
+    deductRetailerFeeFromDistributor: false,
   };
   const stats = summary?.stats || {};
   const transfers = summary?.recentTransfers || [];
@@ -847,7 +847,9 @@ export default function DistributorPage({ initialTab = "overview" }: Props) {
                     ? "Share these login credentials with your new retailer."
                     : creationFee > 0
                       ? `Retailer creation fee of ₹${creationFee.toFixed(2)} will be deducted from your wallet.`
-                      : "Retailer creation is free for distributors (configured by Admin)."}
+                      : Number(settings.retailerCreationFee || 0) > 0
+                        ? `No fee deducted from your wallet — ₹${Number(settings.retailerCreationFee).toFixed(2)} ID charge is deducted from the retailer's own wallet.`
+                        : "Retailer creation is free for distributors (configured by Admin)."}
                 </p>
               </div>
               <button

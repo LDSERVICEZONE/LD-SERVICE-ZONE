@@ -3,6 +3,7 @@ import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
 import { safeEqual } from "../lib/security.js"
 import { createPaytmClient } from "../services/paytmProvider.js"
+import { settlePendingRetailerIdFee } from "../services/distributorService.js"
 import {
   createAllApiClient,
   formatAllApiErrorMessage,
@@ -153,6 +154,8 @@ export async function handleWalletRoutes(context) {
         paymentId: payment.paymentId,
         orderId,
       })
+      const payer = db.users?.find((u) => u.id === payment.userId)
+      settlePendingRetailerIdFee({ db, ensureWallet, user: payer, audit })
       await saveDb(db)
       syncPayment(payment)
     }
@@ -376,6 +379,7 @@ export async function handleWalletRoutes(context) {
             orderId: payment.orderId,
             gatewayPaymentId: payment.gatewayPaymentId,
           })
+          settlePendingRetailerIdFee({ db, ensureWallet, user: auth.user, audit })
           await saveDb(db)
           syncPayment(payment)
         }
@@ -757,6 +761,7 @@ export async function handleWalletRoutes(context) {
           amount: payment.amount,
           paymentId: payment.paymentId,
         })
+        settlePendingRetailerIdFee({ db, ensureWallet, user: auth.user, audit })
         await saveDb(db)
         syncPayment(payment)
       }
@@ -859,6 +864,7 @@ export async function handleWalletRoutes(context) {
           paymentId: payment.paymentId,
           orderId: payment.orderId,
         })
+        settlePendingRetailerIdFee({ db, ensureWallet, user: auth.user, audit })
         await saveDb(db)
         syncPayment(payment)
       }
@@ -915,6 +921,7 @@ export async function handleWalletRoutes(context) {
         amount: payment.amount,
         paymentId: payment.paymentId,
       })
+      settlePendingRetailerIdFee({ db, ensureWallet, user: auth.user, audit })
       await saveDb(db)
       syncPayment(payment)
     }

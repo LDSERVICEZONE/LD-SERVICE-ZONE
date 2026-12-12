@@ -23,7 +23,7 @@ export default function AdminSettings() {
     rechargeCommissionRate: "0",
     distributorSignupFee: "199",
     retailerCreationFee: "49",
-    deductRetailerFeeFromDistributor: true,
+    deductRetailerFeeFromDistributor: false,
   });
   const [distBusy, setDistBusy] = useState(false);
   const [distSaved, setDistSaved] = useState(false);
@@ -54,7 +54,7 @@ export default function AdminSettings() {
             rechargeCommissionRate: String(res.settings.rechargeCommissionRate ?? 0),
             distributorSignupFee: String(res.settings.distributorSignupFee ?? 199),
             retailerCreationFee: String(res.settings.retailerCreationFee ?? 49),
-            deductRetailerFeeFromDistributor: res.settings.deductRetailerFeeFromDistributor !== false,
+            deductRetailerFeeFromDistributor: res.settings.deductRetailerFeeFromDistributor === true,
           });
         }
       }).catch(() => {}),
@@ -357,7 +357,7 @@ export default function AdminSettings() {
                 Deduct Retailer Creation Fee (₹{distSettings.retailerCreationFee || 0}) from Distributor Wallet
               </span>
               <span className="text-slate-500 text-[11px]">
-                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. Turn off if retailers should be onboarded without debiting the distributor.
+                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. When OFF (default), the ₹{distSettings.retailerCreationFee || 0} ID charge is deducted from the retailer's own wallet instead.
               </span>
             </div>
           </label>
@@ -525,7 +525,7 @@ export default function AdminSettings() {
                 Deduct Retailer Creation Fee (₹{distSettings.retailerCreationFee || 0}) from Distributor Wallet
               </span>
               <span className="text-slate-500 text-[11px]">
-                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. Turn off if retailers should be onboarded without debiting the distributor.
+                When enabled, creating a new retailer debits ₹{distSettings.retailerCreationFee || 0} from the distributor's wallet. When OFF (default), the ₹{distSettings.retailerCreationFee || 0} ID charge is deducted from the retailer's own wallet instead.
               </span>
             </div>
           </label>

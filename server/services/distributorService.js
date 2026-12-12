@@ -5,7 +5,7 @@ export const DEFAULT_DISTRIBUTOR_SETTINGS = {
   rechargeCommissionRate: 0,
   distributorSignupFee: 199,
   retailerCreationFee: 49,
-  deductRetailerFeeFromDistributor: true,
+  deductRetailerFeeFromDistributor: false,
 }
 
 function clampRate(value, fallback) {
@@ -395,10 +395,79 @@ export function transferDistributorFunds({
     })
   }
 
+  // Automatically deduct pending Retailer ID creation fee from Retailer's own wallet once funded
+  settlePendingRetailerIdFee({ db, ensureWallet, user: retailer, audit })
+
   return {
     transfer: transferRecord,
     distributorWallet: distWallet,
-    retailerWallet: retWallet,
+    retailerWallet: ensureWallet(retailer.id),
   }
+}
+
+/**
+ * Deducts a pending Retailer ID creation fee from the retailer's own wallet
+ * (never from the distributor's wallet) once the retailer has sufficient balance.
+ */
+export function settlePendingRetailerIdFee({ db, ensureWallet, user, audit }) {
+  if (!db || !ensureWallet || !user || user.role !== "retailer") {
+    return { settled: false, amount: 0 }
+  }
+  if (user.retailerFeeStatus !== "pending") {
+    return { settled: false, amount: 0 }
+  }
+
+  const fee = Number(user.retailerFeeAmount ?? 0)
+  if (!Number.isFinite(fee) || fee <= 0) {
+    user.retailerFeeStatus = "paid"
+    user.updatedAt = now()
+    return { settled: false, amount: 0 }
+  }
+
+  const wallet = ensureWallet(user.id)
+  const balanceBefore = Number(wallet.balance || 0)
+  if (balanceBefore < fee) {
+    return { settled: false, amount: 0, required: fee, balance: balanceBefore }
+  }
+
+  const balanceAfter = Number((balanceBefore - fee).toFixed(2))
+  const timestamp = new Date(Date.now() + 1).toISOString()
+  wallet.balance = balanceAfter
+  wallet.updatedAt = timestamp
+
+  user.retailerFeeStatus = "paid"
+  user.retailerFeePaidAt = timestamp
+  user.updatedAt = timestamp
+
+  if (!Array.isArray(db.walletLedger)) db.walletLedger = []
+  db.walletLedger.unshift({
+    id: createId("WL"),
+    userId: user.id,
+    type: "debit",
+    amount: fee,
+    reference: `RFEE-${user.id}`,
+    description: `Retailer ID charge deducted (₹${fee.toFixed(2)})`,
+    status: "success",
+    createdAt: timestamp,
+    balanceBefore,
+    balanceAfter,
+  })
+
+  if (typeof audit === "function") {
+    audit(
+      db,
+      { id: user.id, name: user.name || user.username || "Retailer" },
+      "RETAILER_ID_FEE_SETTLED",
+      "wallet",
+      user.id,
+      {
+        amount: fee,
+        balanceBefore,
+        balanceAfter,
+      },
+    )
+  }
+
+  return { settled: true, amount: fee, wallet }
 }
 

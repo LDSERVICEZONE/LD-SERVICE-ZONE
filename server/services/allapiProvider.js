@@ -1,4 +1,5 @@
 import { createId, now } from "../lib/ids.js"
+import { settlePendingRetailerIdFee } from "./distributorService.js"
 
 const DEFAULT_BASE_URL = "https://allapi.in"
 const REQUEST_TIMEOUT_MS = 30_000
@@ -351,6 +352,12 @@ export async function markAllApiOrderPaid({
         }
         if (saveDb) await saveDb(db)
         if (syncPayment) syncPayment(payment)
+      }
+
+      const payer = db.users?.find((u) => u.id === payment.userId)
+      const feeResult = settlePendingRetailerIdFee({ db, ensureWallet, user: payer, audit })
+      if (feeResult.settled && saveDb) {
+        await saveDb(db)
       }
 
       return {
