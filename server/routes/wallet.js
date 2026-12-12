@@ -523,7 +523,7 @@ export async function handleWalletRoutes(context) {
         process.env.ALLAPI_MERCHANT_VPA ||
         process.env.PAYTM_UPI_VPA ||
         process.env.MERCHANT_UPI_VPA ||
-        "BHARATPE.8Q0A0L4F5K89444@fbpe"
+        "7848993828@okbizaxis"
       const returnUrl =
         typeof input.returnUrl === "string" && input.returnUrl.startsWith("/")
           ? input.returnUrl
@@ -776,9 +776,9 @@ export async function handleWalletRoutes(context) {
     if (
       input.mode === "upi_qr" ||
       (typeof input.orderId === "string" &&
-        (input.orderId.startsWith("ORD") || input.orderId.startsWith("LD-ORD-"))) ||
+        (input.orderId.startsWith("ORD") || input.orderId.startsWith("LD-ORD-") || input.orderId.startsWith("LDORD"))) ||
       (typeof input.razorpay_order_id === "string" &&
-        (input.razorpay_order_id.startsWith("ORD") || input.razorpay_order_id.startsWith("LD-ORD-")))
+        (input.razorpay_order_id.startsWith("ORD") || input.razorpay_order_id.startsWith("LD-ORD-") || input.razorpay_order_id.startsWith("LDORD")))
     ) {
       const targetOrderId = input.orderId || input.razorpay_order_id
       const payment = db.payments.find(

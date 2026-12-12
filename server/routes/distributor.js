@@ -114,7 +114,7 @@ export async function handleDistributorRoutes(context) {
         process.env.ALLAPI_MERCHANT_VPA ||
         process.env.PAYTM_UPI_VPA ||
         process.env.MERCHANT_UPI_VPA ||
-        "BHARATPE.8Q0A0L4F5K89444@fbpe",
+        "7848993828@okbizaxis",
       stats: {
         totalRetailers: downline.length,
         activeRetailers: downline.filter((r) => r.status === "active").length,

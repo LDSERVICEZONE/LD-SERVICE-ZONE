@@ -16,7 +16,7 @@ export function createPaytmClient(config = {}) {
     process.env.ALLAPI_MERCHANT_VPA ||
     process.env.PAYTM_UPI_VPA ||
     process.env.MERCHANT_UPI_VPA ||
-    "BHARATPE.8Q0A0L4F5K89444@fbpe"
+    "7848993828@okbizaxis"
   const merchantName =
     config.merchantName ||
     process.env.PAYTM_MERCHANT_NAME ||

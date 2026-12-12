@@ -248,7 +248,7 @@ export default function Register({ onLogin }: Props) {
                     >
                       <div className="text-sm font-bold">Retailer ID</div>
                       <div className="text-[11px] text-white/60 mt-0.5">
-                        Shop / CSC partner · All services{distConfig.retailerCreationFee > 0 ? ` (ID Fee ₹${distConfig.retailerCreationFee})` : ""}
+                        Shop / LD Service Zone partner · All services{distConfig.retailerCreationFee > 0 ? ` (ID Fee ₹${distConfig.retailerCreationFee})` : ""}
                       </div>
                     </button>
                     <button

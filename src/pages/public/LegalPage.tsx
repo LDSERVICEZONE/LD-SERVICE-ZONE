@@ -119,12 +119,12 @@ export default function LegalPage({ initialTab }: LegalPageProps) {
                 <p>
                   LD SERVICE ZONE is a digital facilitation platform providing online multi-utility,
                   citizen services, UTI PSA PAN agency enablement, utility bill payments (BBPS), and
-                  recharge facilities to authorized retailers, Common Service Centers (CSCs), cyber
+                  recharge facilities to authorized retailers, cyber
                   cafes, and general citizens. We operate under the <b>"Services"</b> category and do
                   not manufacture or ship physical consumer goods.
                 </p>
                 <p className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs leading-relaxed">
-                  <b>Statutory Disclaimer:</b> LD SERVICE ZONE is an independent private facilitation and retail enablement portal operated by Laban Digal. We are not an official government entity or department. All government names, schemes, and marks belong to their respective statutory authorities.
+                  <b>Statutory Disclaimer:</b> LD SERVICE ZONE is an independent private facilitation and retail enablement portal. We are not an official government entity or department. All government names, schemes, and marks belong to their respective statutory authorities.
                 </p>
               </section>
 
@@ -423,9 +423,9 @@ export default function LegalPage({ initialTab }: LegalPageProps) {
                   </div>
                   <div className="text-xs text-slate-300 space-y-1">
                     <p className="font-bold text-white text-sm">LD SERVICE ZONE</p>
-                    <p>Proprietor: Laban Digal</p>
+                    <p>Proprietor: LD SERVICE ZONE</p>
                     <p>Digital Citizen Hub, Odisha, India</p>
-                    <p>District: Khordha / Kandhamal · PIN: 751007</p>
+                    <p>District: Khordha · PIN: 751007</p>
                   </div>
                 </div>
 
