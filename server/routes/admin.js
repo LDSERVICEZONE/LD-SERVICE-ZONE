@@ -1045,6 +1045,30 @@ export async function handleAdminRoutes(context) {
     })
   }
 
+  if (pathName === "/api/admin/notifications" && req.method === "GET") {
+    const list = Array.isArray(db.adminNotifications) ? db.adminNotifications : []
+    const items = list.slice(0, 30).map((n) => ({
+      ...n,
+      read: Array.isArray(n.readBy) && n.readBy.includes(auth.user.id),
+    }))
+    const unreadCount = items.filter((n) => !n.read).length
+    return respond(200, { notifications: items, unreadCount })
+  }
+
+  if (pathName === "/api/admin/notifications/read" && req.method === "POST") {
+    const input = await parseJson(req).catch(() => ({}))
+    const list = Array.isArray(db.adminNotifications) ? db.adminNotifications : []
+    const targetId = String(input?.id || "").trim()
+    for (const n of list) {
+      if (!targetId || n.id === targetId) {
+        if (!Array.isArray(n.readBy)) n.readBy = []
+        if (!n.readBy.includes(auth.user.id)) n.readBy.push(auth.user.id)
+      }
+    }
+    await saveDb(db)
+    return respond(200, { ok: true })
+  }
+
   if (pathName === "/api/admin/audit" && req.method === "GET") {
     return respond(200, { logs: db.auditLogs.slice(0, 300) })
   }

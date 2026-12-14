@@ -523,7 +523,7 @@ export async function handleWalletRoutes(context) {
         process.env.ALLAPI_MERCHANT_VPA ||
         process.env.PAYTM_UPI_VPA ||
         process.env.MERCHANT_UPI_VPA ||
-        "7848993828@okbizaxis"
+        "gpay-12197410813@okbizaxis"
       const returnUrl =
         typeof input.returnUrl === "string" && input.returnUrl.startsWith("/")
           ? input.returnUrl

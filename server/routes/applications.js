@@ -11,6 +11,27 @@ const ALLOWED_DOCUMENT_TYPES = new Set([
 ])
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
 
+function pushAdminNotification(db, application) {
+  if (!Array.isArray(db.adminNotifications)) {
+    db.adminNotifications = []
+  }
+  db.adminNotifications.unshift({
+    id: createId("NTF"),
+    type: "application_submitted",
+    applicationId: application.applicationId,
+    serviceId: application.serviceId,
+    serviceName: application.serviceName,
+    retailerName: application.retailerName || "Retailer",
+    title: `New ${application.serviceName}`,
+    message: `${application.retailerName || "Retailer"} submitted ${application.serviceName} (${application.applicationId})`,
+    readBy: [],
+    createdAt: now(),
+  })
+  if (db.adminNotifications.length > 100) {
+    db.adminNotifications.length = 100
+  }
+}
+
 export async function handleApplicationRoutes(context) {
   const {
     req,
@@ -114,6 +135,9 @@ export async function handleApplicationRoutes(context) {
       orderId: null,
     }
     db.applications.unshift(application)
+    if (application.status === "submitted") {
+      pushAdminNotification(db, application)
+    }
     audit(
       db,
       auth.user,
@@ -317,6 +341,7 @@ export async function handleApplicationRoutes(context) {
     application.paymentId = payment.paymentId
     application.orderId = payment.orderId
     application.updatedAt = now()
+    pushAdminNotification(db, application)
 
     audit(
       db,
@@ -477,6 +502,7 @@ export async function handleApplicationRoutes(context) {
       orderId: input.razorpay_order_id,
       updatedAt: now(),
     })
+    pushAdminNotification(db, application)
     Object.assign(payment, {
       status: "paid",
       gatewayPaymentId: input.razorpay_payment_id,

@@ -9,6 +9,7 @@ export const SERVICE_SEED = [
   { id: "S002", category: "Government", name: "Driving Licence", processingTime: "15-30 days", customerPrice: 500, commission: 0, documents: ["Aadhaar", "Medical Cert", "Age Proof"], color: "#1D56D8" },
   { id: "DL-NEW", category: "Government", name: "New Driving Licence", processingTime: "15-30 days", customerPrice: 500, commission: 0, documents: ["Aadhaar", "Medical Cert", "Age Proof"], color: "#1D56D8" },
   { id: "DL-LEARNER", category: "Government", name: "Learner Licence", processingTime: "7-15 days", customerPrice: 300, commission: 0, documents: ["Aadhaar", "Age Proof"], color: "#4F46E5" },
+  { id: "LL-PASS-MANUAL-2", category: "Government", name: "LL Pass Manual 2", processingTime: "Same day / 2-6 hrs", customerPrice: 100, commission: 10, documents: ["LL Application Slip", "Aadhaar Card", "Applicant Photo"], color: "#0EA5E9" },
   { id: "DL-RENEWAL", category: "Government", name: "Driving Licence Renewal", processingTime: "7-15 days", customerPrice: 400, commission: 0, documents: ["Driving Licence", "Aadhaar"], color: "#10B981" },
   { id: "DL-CORRECTION", category: "Government", name: "Driving Licence Correction", processingTime: "7-15 days", customerPrice: 400, commission: 0, documents: ["Driving Licence", "Supporting Proof"], color: "#F59E0B" },
   { id: "DL-DUPLICATE", category: "Government", name: "Duplicate Driving Licence", processingTime: "7-15 days", customerPrice: 450, commission: 0, documents: ["Driving Licence", "Aadhaar"], color: "#7C3AED" },

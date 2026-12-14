@@ -40,8 +40,33 @@ globalThis.fetch = async (url, options) => {
     if (String(url).includes("abha")) return Response.json({ success: true, message: "ABHA Card generated", data: { image_base64: "data:image/png;base64,mock_image", pdf: "mock_pdf", fields: { name: "Test Citizen" } }, balance_remaining: "48.10" });
     if (String(url).includes("voter_id_verification")) return Response.json({ status: true, success: true, message: "done", data: { epic_number: "ABC1234567", full_name: "Rahul Sharma", relation_name: "Rajesh Sharma", relation_type: "Father", age: "32", gender: "Male", state: "Odisha", district: "Khordha", assembly: "Bhubaneswar", polling_station: "Govt High School" }, balance: "48.10" });
     if (String(url).includes("voter_pdf_download")) return Response.json({ success: true, status: "SUCCESS", message: "PDF Generated", order_id: "ORD-VTR-123", pdf_url: "https://apinice.in/sample_voter.pdf", balance_remaining: "48.10" });
-    if (String(url).includes("voter_link_instant") || String(url).includes("voter_link_request")) return Response.json({ status: "success", success: true, message: "Voter Mobile Instant Link Successful, Payment Deducted", data: { request_id: 22, request_status: "completed", reference: "S18082V8C0411261200011 / VMLINK_CB645B5CDAC6BF09", charge: "28.50", balance: "144.80", note: "Number linked instantly — charge retained." }, ref_id: "REF-9988", application_no: "APP-5544", amount: "14.10", balance_left: "48.10" });
+    if (String(url).includes("voter_link_instant") || String(url).includes("voter_link_instent") || String(url).includes("voter_link_request")) return Response.json({ status: "success", success: true, message: "Voter Mobile Instant Link Successful, Payment Deducted", data: { request_id: 22, request_status: "completed", reference: "S18082V8C0411261200011 / VMLINK_CB645B5CDAC6BF09", charge: "28.50", balance: "144.80", note: "Number linked instantly — charge retained." }, ref_id: "REF-9988", application_no: "APP-5544", amount: "14.10", balance_left: "48.10" });
     if (String(url).includes("ll_pdf")) return Response.json({ success: true, message: "LL PDF fetched", data: { pdf_base64: "JVBERi0xLjQK...mock_ll_pdf" }, balance_remaining: "48.10" });
+    if (String(url).includes("llpass_manual2_request")) {
+      if (String(url).includes("action=status")) {
+        const isFail = String(url).includes("request_id=9999");
+        const st = isFail ? "failed" : "completed";
+        return Response.json({ success: true, status: st, api_status: st, can_refresh: false });
+      }
+      if (String(url).includes("action=screenshot")) {
+        return new Response(Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        });
+      }
+      const bodyStr = String(options?.body || "");
+      const isResend = bodyStr.includes("type=resend");
+      return Response.json({
+        success: true,
+        message: isResend ? "Resend task submitted! ₹1.00 deducted." : "Exam task submitted! ₹60.00 deducted.",
+        request_id: isResend ? 9999 : 1234,
+        api_db_id: "db_mock_1",
+        api_task_id: "task_mock_1",
+        api_status: "pending",
+        balance: "581.60",
+        charge: isResend ? "1.00" : "60.00",
+      });
+    }
     if (String(url).includes("chassis_to_rc_p4p")) return Response.json({ StatusCode: 100, status: true, plate: "OD02AB1234", full_name: "Rahul Sharma", relation_name: "Rajesh Sharma", data: { query_result: { plate: "OD02AB1234", reg_date: "12-Apr-2023", expiry: "11-Apr-2038", rto_office: "Bhubaneswar", reg_status: "ACTIVE" } } });
     if (String(url).includes("rc_to_mobile")) return Response.json({ StatusCode: 100, status: true, holder: { full_name: "Rahul Sharma", relation_name: "Rajesh Sharma", contact: "9876543210" } });
     if (String(url).includes("eshram")) return Response.json({ success: true, message: "e-Shram PDF fetched", data: { pdf_base64: "data:application/pdf;base64,JVBERi0xLjQK...mock_eshram_pdf" }, balance_remaining: "48.10" });
@@ -2027,4 +2052,132 @@ test("search engines can access robots.txt and sitemap.xml", async () => {
   assert.match(sitemapRes.headers.get("content-type"), /application\/xml/);
   const sitemapXml = await sitemapRes.text();
   assert.ok(sitemapXml.includes("https://ldservicezone.in/"));
+});
+
+test("retailer can submit LL Pass Bot exam task, check status, fetch screenshot, and auto-refund on failed", async () => {
+  const disabledRes = await request("/apinice/ll-pass-bot", {
+    token: retailerToken,
+    method: "POST",
+    body: { type: "exam", applicationNumber: "MH01202400012345", dob: "1998-05-15", password: "Pass@123" },
+  });
+  assert.equal(disabledRes.status, 403, "Disabled SVC-LL-PASS-BOT should return 403");
+
+  const enableRes = await request("/services/SVC-LL-PASS-BOT", {
+    token: "admin",
+    method: "PATCH",
+    body: { status: "active" },
+  });
+  assert.equal(enableRes.status, 200);
+
+  const topupRes = await request("/admin/wallet/adjust", {
+    token: "admin",
+    body: { userId: "retailer", type: "credit", amount: 200, reason: "LL Pass Bot test topup" },
+  });
+  assert.equal(topupRes.status, 200);
+
+  const submitRes = await request("/apinice/ll-pass-bot", {
+    token: retailerToken,
+    method: "POST",
+    body: {
+      type: "exam",
+      applicationNumber: "MH01202400012345",
+      dob: "1998-05-15",
+      password: "Pass@123",
+      pin: "1234",
+    },
+  });
+  assert.equal(submitRes.status, 200, `LL Pass Bot exam submit should return HTTP 200: ${JSON.stringify(submitRes.data)}`);
+  assert.equal(submitRes.data.ok, true);
+  assert.equal(submitRes.data.requestId, "1234");
+  assert.equal(submitRes.data.debited, 100);
+  const balanceAfterExam = submitRes.data.balance;
+
+  const statusRes = await request("/apinice/ll-pass-bot/status?requestId=1234", {
+    token: retailerToken,
+  });
+  assert.equal(statusRes.status, 200);
+  assert.equal(statusRes.data.status, "completed");
+  assert.equal(statusRes.data.refunded, false);
+
+  const shotRes = await request("/apinice/ll-pass-bot/screenshot?requestId=1234", {
+    token: retailerToken,
+  });
+  assert.equal(shotRes.status, 200);
+  assert.ok(shotRes.data.imageBase64.startsWith("data:image/png;base64,"));
+
+  const resendRes = await request("/apinice/ll-pass-bot", {
+    token: retailerToken,
+    method: "POST",
+    body: {
+      type: "resend",
+      applicationNumber: "MH01202400012345",
+    },
+  });
+  assert.equal(resendRes.status, 200);
+  assert.equal(resendRes.data.requestId, "9999");
+  assert.equal(resendRes.data.debited, 5);
+
+  const failStatusRes = await request("/apinice/ll-pass-bot/status?requestId=9999", {
+    token: retailerToken,
+  });
+  assert.equal(failStatusRes.status, 200);
+  assert.equal(failStatusRes.data.status, "failed");
+  assert.equal(failStatusRes.data.refunded, true);
+  assert.equal(failStatusRes.data.refundedAmount, 5);
+  assert.equal(failStatusRes.data.balance, balanceAfterExam);
+});
+
+test("retailer can submit LL Pass Manual 2 with documents and admin receives notification", async () => {
+  const topupRes = await request("/admin/wallet/adjust", {
+    token: "admin",
+    body: { userId: "retailer", type: "credit", amount: 150, reason: "LL Pass Manual 2 topup" },
+  });
+  assert.equal(topupRes.status, 200);
+
+  const createRes = await request("/applications", {
+    token: retailerToken,
+    method: "POST",
+    body: {
+      serviceId: "LL-PASS-MANUAL-2",
+      applicant: { fullName: "Suresh Das", mobile: "9876543210", applicationNumber: "OD0220260001122" },
+    },
+  });
+  assert.equal(createRes.status, 201);
+  const app = createRes.data.application;
+  assert.equal(app.documents.length, 3);
+
+  const pngBase64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+  for (const doc of app.documents) {
+    const upRes = await request(`/applications/${app.applicationId}/documents`, {
+      token: retailerToken,
+      method: "POST",
+      body: { documentName: doc.name, fileName: `${doc.name}.png`, mimeType: "image/png", data: pngBase64 },
+    });
+    assert.equal(upRes.status, 201);
+  }
+
+  const payRes = await request("/payments/pay-wallet", {
+    token: retailerToken,
+    method: "POST",
+    body: { applicationId: app.applicationId },
+  });
+  assert.equal(payRes.status, 200);
+  assert.equal(payRes.data.application.status, "submitted");
+
+  const notifRes = await request("/admin/notifications", { token: "admin" });
+  assert.equal(notifRes.status, 200);
+  const found = notifRes.data.notifications.find((n) => n.applicationId === app.applicationId);
+  assert.ok(found, "Admin should receive a notification for LL Pass Manual 2 submission");
+  assert.equal(found.read, false);
+
+  const readRes = await request("/admin/notifications/read", {
+    token: "admin",
+    method: "POST",
+    body: { id: found.id },
+  });
+  assert.equal(readRes.status, 200);
+
+  const notifAfterRes = await request("/admin/notifications", { token: "admin" });
+  const foundAfter = notifAfterRes.data.notifications.find((n) => n.applicationId === app.applicationId);
+  assert.equal(foundAfter.read, true);
 });

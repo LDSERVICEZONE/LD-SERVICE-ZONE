@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Outlet, NavLink } from "react-router-dom";
-import { BarChart3, ClipboardList, CreditCard, Menu, FileText, LayoutDashboard, LogOut, Settings, Users, Building2, ShieldCheck, Receipt, LifeBuoy } from "lucide-react";
+import { Outlet, NavLink, useNavigate } from "react-router-dom";
+import { BarChart3, Bell, ClipboardList, CreditCard, Menu, FileText, LayoutDashboard, LogOut, Settings, Users, Building2, ShieldCheck, Receipt, LifeBuoy } from "lucide-react";
 import ldLogo from "@/imports/ChatGPT_Image_Aug_26__2026_at_03_14_08_PM-1.png";
 import { api } from "@/shared/api/client";
 
@@ -30,8 +30,39 @@ export default function AdminShell({ onLogout }: Props) {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
+  const navigate = useNavigate();
   const [admin, setAdmin] = useState<any>(null);
-  useEffect(() => { api<any>("/auth/me").then(d => setAdmin(d.user)).catch(() => {}); }, []);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const loadNotifications = () => {
+    api<any>("/admin/notifications")
+      .then((d) => {
+        setNotifications(Array.isArray(d?.notifications) ? d.notifications : []);
+        setUnreadCount(Number(d?.unreadCount || 0));
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    api<any>("/auth/me").then(d => setAdmin(d.user)).catch(() => {});
+    loadNotifications();
+    const timer = setInterval(loadNotifications, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const markNotificationRead = async (id?: string) => {
+    try {
+      await api("/admin/notifications/read", {
+        method: "POST",
+        body: JSON.stringify(id ? { id } : {}),
+      });
+      loadNotifications();
+    } catch {
+      // ignore
+    }
+  };
 
   const adminRole = admin?.adminRole || "super_admin";
   const allowedPaths = {
@@ -100,6 +131,61 @@ export default function AdminShell({ onLogout }: Props) {
             {roleMeta.label}
           </div>
           <div className="ml-auto min-w-0 flex items-center gap-3">
+            <div className="relative">
+              <button
+                type="button"
+                aria-label="Admin notifications"
+                onClick={() => setNotifOpen((v) => !v)}
+                className="relative w-9 h-9 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:bg-slate-100 flex items-center justify-center text-[#475569] transition"
+              >
+                <Bell size={17} />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+              {notifOpen && (
+                <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-slate-200 shadow-xl z-50 overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100 bg-slate-50">
+                    <span className="text-xs font-bold text-slate-800">Notifications</span>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => markNotificationRead()}
+                        className="text-[11px] font-semibold text-violet-600 hover:text-violet-700"
+                      >
+                        Mark all read
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    {notifications.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-6">No notifications yet.</p>
+                    ) : (
+                      notifications.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            if (!n.read) markNotificationRead(n.id);
+                            setNotifOpen(false);
+                            navigate("/admin/applications");
+                          }}
+                          className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition ${!n.read ? "bg-violet-50/50" : ""}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-slate-800 truncate">{n.title}</span>
+                            {!n.read && <span className="w-2 h-2 rounded-full bg-violet-600 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">{n.message}</p>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="w-8 h-8 rounded-full bg-gradient-to-br from-violet-500 to-purple-600 flex items-center justify-center text-white text-xs font-bold">{(admin?.name || "A")[0]}</div>
             <div className="min-w-0 truncate">
               <p className="text-xs font-semibold text-[#0F172A]">{admin?.name || "Administrator"}</p>

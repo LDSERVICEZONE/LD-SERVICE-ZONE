@@ -290,6 +290,18 @@ const PRINT_SERVICES = [
     description: "Official Printable Learning Licence (LL) document PDF (Sarathi Format)",
   },
   {
+    id: "SVC-LL-PASS-BOT",
+    name: "LL Pass Exam Bot",
+    category: "Vehicle Services",
+    badge: "LL BOT",
+    icon: "🤖",
+    processingTime: "2-5 mins (Auto Bot)",
+    defaultPrice: 100,
+    documents: ["LL Application Number", "Date of Birth", "Sarathi Password"],
+    color: "#0EA5E9",
+    description: "Automated Learning Licence (LL) Exam Bot with live status tracking, screenshot & auto-refund on failure",
+  },
+  {
     id: "SVC-CHASSIS-TO-RC",
     name: "Chassis to RC Details",
     category: "Vehicle Services",
@@ -537,11 +549,11 @@ const PRINT_SERVICES = [
     icon: "🛵",
     processingTime: "Instant",
     defaultPrice: 25,
-    documents: ["Driving Licence Number","Date of Birth (YYYY-MM-DD)"],
+    documents: ["Driving Licence Number", "Date of Birth (YYYY-MM-DD)"],
     color: "#2563EB",
     description: "Lookup vehicle driving licence holder mobile number and RTO record",
     routePath: "/api/apinice/dl-to-mobile",
-    params: ["dlNo","dob"],
+    params: ["dlNo", "dob"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -553,11 +565,11 @@ const PRINT_SERVICES = [
     icon: "📞",
     processingTime: "Instant",
     defaultPrice: 30,
-    documents: ["Driving Licence Number","Date of Birth"],
+    documents: ["Driving Licence Number", "Date of Birth"],
     color: "#0284C7",
     description: "High-speed driving licence owner contact mobile number discovery",
     routePath: "/api/apinice/dl-to-mobile-akfast",
-    params: ["dlNumber","dob"],
+    params: ["dlNumber", "dob"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -601,11 +613,11 @@ const PRINT_SERVICES = [
     icon: "🪪",
     processingTime: "Instant",
     defaultPrice: 15,
-    documents: ["Driving Licence Number","Date of Birth"],
+    documents: ["Driving Licence Number", "Date of Birth"],
     color: "#4F46E5",
     description: "Comprehensive Sarathi driver profile, vehicle class authorization, validity and endorsement details",
     routePath: "/api/apinice/dl-advance-details",
-    params: ["dl","dob"],
+    params: ["dl", "dob"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -617,11 +629,11 @@ const PRINT_SERVICES = [
     icon: "📜",
     processingTime: "Instant",
     defaultPrice: 25,
-    documents: ["Driving Licence Number","Date of Birth"],
+    documents: ["Driving Licence Number", "Date of Birth"],
     color: "#1D56D8",
     description: "Official printable Driving Licence document in high-resolution Blue Card Layout",
     routePath: "/api/apinice/dl-pdf-blue",
-    params: ["dlNumber","dob"],
+    params: ["dlNumber", "dob"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -633,11 +645,11 @@ const PRINT_SERVICES = [
     icon: "📑",
     processingTime: "Instant",
     defaultPrice: 25,
-    documents: ["Driving Licence Number","Date of Birth"],
+    documents: ["Driving Licence Number", "Date of Birth"],
     color: "#0891B2",
     description: "Official printable Driving Licence document in Classic White Smart Layout",
     routePath: "/api/apinice/dl-pdf-white",
-    params: ["dlNumber","dob","type"],
+    params: ["dlNumber", "dob", "type"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -669,7 +681,7 @@ const PRINT_SERVICES = [
     color: "#06B6D4",
     description: "Instant printable official Vehicle Registration Certificate (RC) PDF via AKFast engine",
     routePath: "/api/apinice/rc-pdf-akfast",
-    params: ["vehicleNumber","fatherName"],
+    params: ["vehicleNumber", "fatherName"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -685,7 +697,7 @@ const PRINT_SERVICES = [
     color: "#2563EB",
     description: "Alternate high-resolution Parivahan RC smart card printable PDF format",
     routePath: "/api/apinice/rc-print-other",
-    params: ["vehicalNo","pdfType","fatherName"],
+    params: ["vehicalNo", "pdfType", "fatherName"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -701,7 +713,7 @@ const PRINT_SERVICES = [
     color: "#7C3AED",
     description: "Next-gen direct printable Vehicle RC document layout with QR code and bar code",
     routePath: "/api/apinice/vehicle-rc-pdf-v2",
-    params: ["vehicle_number","rc_type"],
+    params: ["vehicle_number", "rc_type"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -713,11 +725,11 @@ const PRINT_SERVICES = [
     icon: "🏦",
     processingTime: "Instant",
     defaultPrice: 250,
-    documents: ["Applicant Name","Mobile Number","Email","PAN Card","Aadhaar","Address"],
+    documents: ["Applicant Name", "Mobile Number", "Email", "PAN Card", "Aadhaar", "Address"],
     color: "#1D56D8",
     description: "Paperless digital savings bank account opening with instant debit card and UPI activation",
     routePath: "/api/apinice/nsdl-account-opening",
-    params: ["name","mobile","email","date_of_birth","address","state_name","city_name","pincode","pancard","account_type"],
+    params: ["name", "mobile", "email", "date_of_birth", "address", "state_name", "city_name", "pincode", "pancard", "account_type"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -745,11 +757,11 @@ const PRINT_SERVICES = [
     icon: "👔",
     processingTime: "Instant",
     defaultPrice: 15,
-    documents: ["8-digit Director Identification Number (DIN)","Date of Birth"],
+    documents: ["8-digit Director Identification Number (DIN)", "Date of Birth"],
     color: "#6366F1",
     description: "Verify corporate director credentials, associated companies, LLP appointments and DIN status",
     routePath: "/api/apinice/din-verification",
-    params: ["din","dob"],
+    params: ["din", "dob"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -829,7 +841,7 @@ const PRINT_SERVICES = [
     color: "#10B981",
     description: "Check official Income Tax department Aadhaar-PAN linkage status and compliance notice",
     routePath: "/api/apinice/aadhaar-pan-link-check",
-    params: ["aadhaar","pan"],
+    params: ["aadhaar", "pan"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -857,11 +869,11 @@ const PRINT_SERVICES = [
     icon: "🏦",
     processingTime: "Instant",
     defaultPrice: 15,
-    documents: ["10-digit PAN Number","Bank Account Number","Bank IFSC Code"],
+    documents: ["10-digit PAN Number", "Bank Account Number", "Bank IFSC Code"],
     color: "#8B5CF6",
     description: "Verify if a bank account is officially seeded and linked with a PAN card for income tax refunds",
     routePath: "/api/apinice/pan-to-bank-link",
-    params: ["pan","account","ifsc"],
+    params: ["pan", "account", "ifsc"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -985,11 +997,11 @@ const PRINT_SERVICES = [
     icon: "👷",
     processingTime: "Instant",
     defaultPrice: 130,
-    documents: ["12-digit Aadhaar Number","Date of Birth","New 10-digit Mobile"],
+    documents: ["12-digit Aadhaar Number", "Date of Birth", "New 10-digit Mobile"],
     color: "#EA580C",
     description: "Direct mobile number update for unorganised worker e-Shram card portal registration",
     routePath: "/api/apinice/eshram-mobile-update",
-    params: ["uidNumber","dob","newMobile"],
+    params: ["uidNumber", "dob", "newMobile"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -1065,11 +1077,11 @@ const PRINT_SERVICES = [
     icon: "🌾",
     processingTime: "Instant",
     defaultPrice: 180,
-    documents: ["State Code (e.g. OD, UP, BR, MH)","Ration Card Number"],
+    documents: ["State Code (e.g. OD, UP, BR, MH)", "Ration Card Number"],
     color: "#9333EA",
     description: "Advanced nationwide lookup resolving full Aadhaar UID numbers of all ration card beneficiaries",
     routePath: "/api/apinice/ration-to-uid-all-v2",
-    params: ["stateCode","rationNumber"],
+    params: ["stateCode", "rationNumber"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -1081,11 +1093,11 @@ const PRINT_SERVICES = [
     icon: "🚜",
     processingTime: "Instant",
     defaultPrice: 15,
-    documents: ["Farmer Aadhaar Number","State (e.g. UP, OD, BR)"],
+    documents: ["Farmer Aadhaar Number", "State (e.g. UP, OD, BR)"],
     color: "#16A34A",
     description: "Check farmer registration, eKYC status, land parcel records and PM-Kisan installment eligibility",
     routePath: "/api/apinice/agristack-farmer-status",
-    params: ["uidNumber","state"],
+    params: ["uidNumber", "state"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -1097,11 +1109,11 @@ const PRINT_SERVICES = [
     icon: "🌾",
     processingTime: "Instant",
     defaultPrice: 25,
-    documents: ["Farmer Aadhaar Number","Language (Hindi/English)"],
+    documents: ["Farmer Aadhaar Number", "Language (Hindi/English)"],
     color: "#65A30D",
     description: "Instant printable PM-Kisan / AgriStack approved farmer beneficiary certificate PDF download",
     routePath: "/api/apinice/farmer-pdf-akfast",
-    params: ["aadhaarNumber","language"],
+    params: ["aadhaarNumber", "language"],
     isPdf: true,
     isDynamicApinice: true,
   },
@@ -1129,11 +1141,11 @@ const PRINT_SERVICES = [
     icon: "📲",
     processingTime: "Instant (5 mins)",
     defaultPrice: 40,
-    documents: ["EPIC / Voter Card Number","Citizen Full Name","10-digit Mobile Number","State"],
+    documents: ["EPIC / Voter Card Number", "Citizen Full Name", "10-digit Mobile Number", "State"],
     color: "#EC4899",
     description: "Next-gen queue for linking mobile number with Election Commission of India voter identity record",
     routePath: "/api/apinice/voter-link-request-next",
-    params: ["epic_number","name","mobile","state"],
+    params: ["epic_number", "name", "mobile", "state"],
     isPdf: false,
     isDynamicApinice: true,
   },
@@ -1195,6 +1207,7 @@ const SERVICE_SUBSERVICES: Record<string, any[]> = {
   "Driving Licence": [
     { id: "DL-NEW", name: "New Driving Licence", icon: "🆕", processingTime: "15-30 days", customerPrice: 500, documents: ["Aadhaar", "Medical Cert", "Age Proof"], color: "#1D56D8" },
     { id: "DL-LEARNER", name: "Learner Licence", icon: "📘", processingTime: "7-15 days", customerPrice: 300, documents: ["Aadhaar", "Age Proof"], color: "#4F46E5" },
+    { id: "LL-PASS-MANUAL-2", name: "LL Pass Manual 2", icon: "🪪", processingTime: "Same day / 2-6 hrs", customerPrice: 100, documents: ["LL Application Slip", "Aadhaar Card", "Applicant Photo"], color: "#0EA5E9" },
     { id: "DL-RENEWAL", name: "Driving Licence Renewal", icon: "🔄", processingTime: "7-15 days", customerPrice: 400, documents: ["Driving Licence", "Aadhaar"], color: "#10B981" },
     { id: "DL-CORRECTION", name: "Driving Licence Correction", icon: "✏️", processingTime: "7-15 days", customerPrice: 400, documents: ["Driving Licence", "Supporting Proof"], color: "#F59E0B" },
     { id: "DL-DUPLICATE", name: "Duplicate Driving Licence", icon: "📄", processingTime: "7-15 days", customerPrice: 450, documents: ["Driving Licence", "Aadhaar"], color: "#7C3AED" },
@@ -1341,6 +1354,21 @@ export default function ServicesPage() {
   const [llLoading, setLlLoading] = useState(false);
   const [llError, setLlError] = useState("");
   const [llPdfBase64, setLlPdfBase64] = useState<string | null>(null);
+
+  // LL Pass Exam Bot modal states
+  const [llPassModalOpen, setLlPassModalOpen] = useState(false);
+  const [llPassType, setLlPassType] = useState<"exam" | "resend">("exam");
+  const [llPassAppNo, setLlPassAppNo] = useState("");
+  const [llPassDob, setLlPassDob] = useState("");
+  const [llPassPassword, setLlPassPassword] = useState("");
+  const [llPassPin, setLlPassPin] = useState("");
+  const [llPassLoading, setLlPassLoading] = useState(false);
+  const [llPassError, setLlPassError] = useState("");
+  const [llPassSuccessMsg, setLlPassSuccessMsg] = useState("");
+  const [llPassTasks, setLlPassTasks] = useState<any[]>([]);
+  const [llPassTasksLoading, setLlPassTasksLoading] = useState(false);
+  const [llPassCheckingId, setLlPassCheckingId] = useState<string | null>(null);
+  const [llPassScreenshot, setLlPassScreenshot] = useState<{ requestId: string; imageBase64: string } | null>(null);
 
   // Chassis to RC modal states
   const [chassisModalOpen, setChassisModalOpen] = useState(false);
@@ -2118,6 +2146,119 @@ export default function ServicesPage() {
       setLlError(err.message || "Failed to download Learning Licence PDF");
     } finally {
       setLlLoading(false);
+    }
+  };
+
+  const loadLlPassTasks = async () => {
+    setLlPassTasksLoading(true);
+    try {
+      const res = await api<any>("/apinice/ll-pass-bot/tasks");
+      if (Array.isArray(res?.tasks)) {
+        setLlPassTasks(res.tasks);
+      }
+    } catch {
+      // Ignore silent list fetch failure
+    } finally {
+      setLlPassTasksLoading(false);
+    }
+  };
+
+  const handleLlPassSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanAppNo = llPassAppNo.trim().toUpperCase().replace(/\s+/g, "");
+    if (!cleanAppNo) {
+      setLlPassError("Please enter LL Application Number");
+      return;
+    }
+    if (llPassType === "exam") {
+      if (!llPassDob.trim()) {
+        setLlPassError("Please enter Date of Birth");
+        return;
+      }
+      if (!llPassPassword.trim()) {
+        setLlPassError("Please enter Sarathi Login Password");
+        return;
+      }
+    }
+
+    const dynamic = getDynamicService("SVC-LL-PASS-BOT", 100);
+    if (dynamic.status === "disabled") {
+      setLlPassError("This service is temporarily disabled by admin.");
+      return;
+    }
+    const effectivePrice = llPassType === "resend" ? getDynamicService("SVC-LL-PASS-BOT-RESEND", 5).price : dynamic.price;
+    if (Number(wallet?.balance || 0) < effectivePrice) {
+      setLlPassError(`Insufficient wallet balance. Required: ₹${effectivePrice.toFixed(2)}, Current: ₹${Number(wallet?.balance || 0).toFixed(2)}`);
+      return;
+    }
+
+    setLlPassLoading(true);
+    setLlPassError("");
+    setLlPassSuccessMsg("");
+    try {
+      const res = await api<any>("/apinice/ll-pass-bot", {
+        method: "POST",
+        body: JSON.stringify({
+          type: llPassType,
+          applicationNumber: cleanAppNo,
+          dob: llPassDob.trim(),
+          password: llPassPassword.trim(),
+          pin: llPassPin.trim(),
+        }),
+      });
+      if (res.balance !== undefined) {
+        updateBalance(res.balance);
+      } else {
+        refreshWallet();
+      }
+      setLlPassSuccessMsg(`Task #${res.requestId} submitted (${res.status}).`);
+      if (res.task) {
+        setLlPassTasks((prev) => [res.task, ...prev.filter((t) => t.id !== res.task.id)]);
+      } else {
+        loadLlPassTasks();
+      }
+      setLlPassPassword("");
+      setLlPassPin("");
+    } catch (err: any) {
+      setLlPassError(err.message || "Failed to submit LL Pass Bot task");
+    } finally {
+      setLlPassLoading(false);
+    }
+  };
+
+  const handleLlPassCheckStatus = async (requestId: string) => {
+    setLlPassCheckingId(requestId);
+    setLlPassError("");
+    try {
+      const res = await api<any>(`/apinice/ll-pass-bot/status?requestId=${encodeURIComponent(requestId)}`);
+      if (res.balance !== undefined) {
+        updateBalance(res.balance);
+      }
+      if (res.refunded && res.refundedAmount > 0) {
+        setLlPassSuccessMsg(`Task #${requestId} failed — ₹${Number(res.refundedAmount).toFixed(2)} auto-refunded to your wallet.`);
+      }
+      if (res.task) {
+        setLlPassTasks((prev) => prev.map((t) => (String(t.requestId) === String(requestId) ? res.task : t)));
+      }
+    } catch (err: any) {
+      setLlPassError(err.message || "Failed to refresh task status");
+    } finally {
+      setLlPassCheckingId(null);
+    }
+  };
+
+  const handleLlPassScreenshot = async (requestId: string) => {
+    setLlPassCheckingId(requestId);
+    setLlPassError("");
+    try {
+      const res = await api<any>(`/apinice/ll-pass-bot/screenshot?requestId=${encodeURIComponent(requestId)}`);
+      if (res.imageBase64) {
+        setLlPassScreenshot({ requestId, imageBase64: res.imageBase64 });
+      }
+    } catch (err: any) {
+      setLlPassError(err.message || "Screenshot not available yet");
+    } finally {
+      setLlPassCheckingId(null);
     }
   };
 
@@ -4473,7 +4614,7 @@ export default function ServicesPage() {
 
   useEffect(() => {
     api<any>("/services").then(d => setServices(d.services || [])).catch(() => setServices([]));
-    api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => {});
+    api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => { });
   }, []);
 
   const catalogExtraServices = useMemo(() => {
@@ -4864,7 +5005,7 @@ export default function ServicesPage() {
       }
       setCouponFeedback(res.message || "Coupons allocated successfully!");
       setBuyCouponOpen(false);
-      api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => {});
+      api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => { });
     } catch (err: any) {
       setCouponFeedback(err.message || "Failed to purchase coupons");
     } finally {
@@ -4878,7 +5019,7 @@ export default function ServicesPage() {
     try {
       const res = await api<any>("/panmitra/request-vle", { method: "POST" });
       setRequestVleMsg(res.message || "Request submitted successfully to LD Service Zone!");
-      api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => {});
+      api<any>("/panmitra/vle-profile").then(setVleProfile).catch(() => { });
     } catch (e: any) {
       setRequestVleMsg(e.message || "Failed to submit request.");
     } finally {
@@ -5026,20 +5167,18 @@ export default function ServicesPage() {
               <button
                 key={c}
                 onClick={() => setActiveCategory(c)}
-                className={`whitespace-nowrap px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition-all flex items-center gap-2 ${
-                  activeCategory === c
-                    ? "bg-[#1D56D8] text-white border-[#1D56D8] shadow-md shadow-blue-200"
-                    : "bg-white border-[#E2E8F0] text-[#475569] hover:border-blue-300 hover:bg-blue-50/50"
-                }`}
+                className={`whitespace-nowrap px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold border transition-all flex items-center gap-2 ${activeCategory === c
+                  ? "bg-[#1D56D8] text-white border-[#1D56D8] shadow-md shadow-blue-200"
+                  : "bg-white border-[#E2E8F0] text-[#475569] hover:border-blue-300 hover:bg-blue-50/50"
+                  }`}
               >
                 <span>{c}</span>
                 {typeof count === "number" && (
                   <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                      activeCategory === c
-                        ? "bg-white/20 text-white"
-                        : "bg-slate-100 text-slate-500"
-                    }`}
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${activeCategory === c
+                      ? "bg-white/20 text-white"
+                      : "bg-slate-100 text-slate-500"
+                      }`}
                   >
                     {count}
                   </span>
@@ -5107,6 +5246,11 @@ export default function ServicesPage() {
                   }
                   if (item.id === "SVC-LL-PDF") {
                     setLlModalOpen(true);
+                    return;
+                  }
+                  if (item.id === "SVC-LL-PASS-BOT") {
+                    setLlPassModalOpen(true);
+                    loadLlPassTasks();
                     return;
                   }
                   if (item.id === "SVC-CHASSIS-TO-RC") {
@@ -5231,49 +5375,48 @@ export default function ServicesPage() {
                   <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-inner" style={{ backgroundColor: (item.color || "#4F46E5") + "20" }}>
                     {item.icon}
                   </div>
-                  <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${
-                    item.badge === "VEHICLE PRINT"
-                      ? "bg-cyan-50 text-cyan-700 border border-cyan-200"
-                      : item.badge === "TRAFFIC CHALLAN"
+                  <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full ${item.badge === "VEHICLE PRINT"
+                    ? "bg-cyan-50 text-cyan-700 border border-cyan-200"
+                    : item.badge === "TRAFFIC CHALLAN"
                       ? "bg-amber-50 text-amber-700 border border-amber-200"
                       : item.badge === "CITIZEN PRINT"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : item.badge === "HEALTH CARD"
-                      ? "bg-teal-50 text-teal-700 border border-teal-200"
-                      : item.badge === "VOTER VERIFY"
-                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                      : item.badge === "VOTER PDF"
-                      ? "bg-purple-50 text-purple-700 border border-purple-200"
-                      : item.badge === "VOTER LINK"
-                      ? "bg-pink-50 text-pink-700 border border-pink-200"
-                      : item.badge === "LL PDF"
-                      ? "bg-sky-50 text-sky-700 border border-sky-200"
-                      : item.badge === "CHASSIS SEARCH"
-                      ? "bg-orange-50 text-orange-700 border border-orange-200"
-                      : item.badge === "RC MOBILE"
-                      ? "bg-blue-50 text-blue-700 border border-blue-200"
-                      : item.badge === "ESHRAM CARD"
-                      ? "bg-orange-50 text-orange-700 border border-orange-200"
-                      : item.badge === "AADHAAR PVC"
-                      ? "bg-sky-50 text-sky-700 border border-sky-200"
-                      : item.badge === "FARMER PDF"
-                      ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                      : item.badge === "MSME / UDYAM"
-                      ? "bg-amber-50 text-amber-700 border border-amber-200"
-                      : item.badge === "NPCI / DBT"
-                      ? "bg-blue-50 text-blue-700 border border-blue-200"
-                      : item.badge === "GST VERIFY"
-                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                      : item.badge === "PASSPORT VERIFY"
-                      ? "bg-teal-50 text-teal-700 border border-teal-200"
-                      : item.badge === "IFSC LOOKUP"
-                      ? "bg-blue-50 text-blue-700 border border-blue-200"
-                      : item.badge === "ELECTRIC BILL"
-                      ? "bg-amber-50 text-amber-700 border border-amber-200"
-                      : item.badge === "PAN VERIFY"
-                      ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
-                      : "bg-violet-50 text-violet-700"
-                  }`}>
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : item.badge === "HEALTH CARD"
+                          ? "bg-teal-50 text-teal-700 border border-teal-200"
+                          : item.badge === "VOTER VERIFY"
+                            ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                            : item.badge === "VOTER PDF"
+                              ? "bg-purple-50 text-purple-700 border border-purple-200"
+                              : item.badge === "VOTER LINK"
+                                ? "bg-pink-50 text-pink-700 border border-pink-200"
+                                : item.badge === "LL PDF"
+                                  ? "bg-sky-50 text-sky-700 border border-sky-200"
+                                  : item.badge === "CHASSIS SEARCH"
+                                    ? "bg-orange-50 text-orange-700 border border-orange-200"
+                                    : item.badge === "RC MOBILE"
+                                      ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                      : item.badge === "ESHRAM CARD"
+                                        ? "bg-orange-50 text-orange-700 border border-orange-200"
+                                        : item.badge === "AADHAAR PVC"
+                                          ? "bg-sky-50 text-sky-700 border border-sky-200"
+                                          : item.badge === "FARMER PDF"
+                                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                            : item.badge === "MSME / UDYAM"
+                                              ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                              : item.badge === "NPCI / DBT"
+                                                ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                                : item.badge === "GST VERIFY"
+                                                  ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                                  : item.badge === "PASSPORT VERIFY"
+                                                    ? "bg-teal-50 text-teal-700 border border-teal-200"
+                                                    : item.badge === "IFSC LOOKUP"
+                                                      ? "bg-blue-50 text-blue-700 border border-blue-200"
+                                                      : item.badge === "ELECTRIC BILL"
+                                                        ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                                        : item.badge === "PAN VERIFY"
+                                                          ? "bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                                          : "bg-violet-50 text-violet-700"
+                    }`}>
                     {item.badge || "PAN SERVICE"}
                   </span>
                 </div>
@@ -5466,8 +5609,8 @@ export default function ServicesPage() {
                   {requestingVle
                     ? "Submitting to LD Service Zone..."
                     : vleProfile?.vleRequested
-                    ? "✓ UTI ID Requested — Admin is Activating"
-                    : "Request Official UTI PSA ID Now →"}
+                      ? "✓ UTI ID Requested — Admin is Activating"
+                      : "Request Official UTI PSA ID Now →"}
                 </button>
 
                 <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
@@ -6268,11 +6411,10 @@ export default function ServicesPage() {
                               #{idx + 1} {c.challan_no || "Challan Record"}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                                String(c.challan_status).toLowerCase() === "paid"
-                                  ? "bg-emerald-100 text-emerald-800"
-                                  : "bg-rose-100 text-rose-800"
-                              }`}
+                              className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${String(c.challan_status).toLowerCase() === "paid"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-rose-100 text-rose-800"
+                                }`}
                             >
                               ₹{c.challan_amount || 0} · {c.challan_status || "Pending"}
                             </span>
@@ -7215,6 +7357,255 @@ export default function ServicesPage() {
                 </button>
               </form>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 9B: LL PASS EXAM BOT */}
+      {llPassModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-2xl rounded-3xl bg-white p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => {
+                setLlPassModalOpen(false);
+                setLlPassError("");
+                setLlPassSuccessMsg("");
+                setLlPassScreenshot(null);
+              }}
+              className="absolute right-5 top-5 rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition"
+            >
+              <X size={20} />
+            </button>
+
+            <div className="flex items-center gap-3 mb-5">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-sky-100 text-sky-600 text-2xl">
+                🤖
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  LL Pass Exam Bot
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Exam Fee: ₹{getDynamicService("SVC-LL-PASS-BOT", 100).price.toFixed(2)} · Resend OTP: ₹{getDynamicService("SVC-LL-PASS-BOT-RESEND", 5).price.toFixed(2)} · Auto-refund if failed
+                </p>
+              </div>
+            </div>
+
+            {llPassError && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0 text-rose-500" />
+                <span>{llPassError}</span>
+              </div>
+            )}
+
+            {llPassSuccessMsg && (
+              <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs flex items-center gap-2">
+                <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+                <span>{llPassSuccessMsg}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleLlPassSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setLlPassType("exam")}
+                  className={`py-2 rounded-xl text-xs font-bold transition ${llPassType === "exam" ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                >
+                  Full LL Exam (₹{getDynamicService("SVC-LL-PASS-BOT", 100).price.toFixed(2)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLlPassType("resend")}
+                  className={`py-2 rounded-xl text-xs font-bold transition ${llPassType === "resend" ? "bg-white text-sky-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                >
+                  Resend OTP / Slot (₹{getDynamicService("SVC-LL-PASS-BOT-RESEND", 5).price.toFixed(2)})
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  LL Application Number *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. MH01202400012345"
+                  value={llPassAppNo}
+                  onChange={(e) => setLlPassAppNo(e.target.value.toUpperCase().replace(/\s+/g, ""))}
+                  className="w-full px-4 py-3 rounded-2xl border border-slate-200 text-sm font-mono uppercase focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              {llPassType === "exam" && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                      Date of Birth *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={llPassDob}
+                      onChange={(e) => setLlPassDob(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                      Sarathi Password *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Sarathi password"
+                      value={llPassPassword}
+                      onChange={(e) => setLlPassPassword(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                      PIN (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 1234"
+                      value={llPassPin}
+                      onChange={(e) => setLlPassPin(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                <span className="font-semibold text-slate-600">Your Wallet Balance:</span>
+                <span className="font-mono font-bold text-slate-900">
+                  ₹{Number(wallet?.balance || 0).toFixed(2)}
+                </span>
+              </div>
+
+              <button
+                type="submit"
+                disabled={llPassLoading || !llPassAppNo}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-700 hover:to-blue-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-sky-500/20 transition flex items-center justify-center gap-2"
+              >
+                {llPassLoading ? (
+                  <>
+                    <RefreshCw size={16} className="animate-spin" />
+                    <span>Submitting to LL Pass Bot...</span>
+                  </>
+                ) : (
+                  <span>
+                    Pay ₹{(llPassType === "resend" ? getDynamicService("SVC-LL-PASS-BOT-RESEND", 5).price : getDynamicService("SVC-LL-PASS-BOT", 100).price).toFixed(2)} & Submit {llPassType === "resend" ? "Resend" : "Exam"} Task
+                  </span>
+                )}
+              </button>
+            </form>
+
+            {llPassScreenshot && (
+              <div className="mt-5 p-4 rounded-2xl border border-sky-200 bg-sky-50 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-sky-900">
+                    Result Screenshot (Req #{llPassScreenshot.requestId})
+                  </span>
+                  <a
+                    href={llPassScreenshot.imageBase64}
+                    download={`LL_Pass_Bot_${llPassScreenshot.requestId}.png`}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 transition"
+                  >
+                    <Download size={14} />
+                    Download PNG
+                  </a>
+                </div>
+                <img
+                  src={llPassScreenshot.imageBase64}
+                  alt={`LL Pass Bot Screenshot ${llPassScreenshot.requestId}`}
+                  className="w-full rounded-xl border border-sky-200 bg-white"
+                />
+              </div>
+            )}
+
+            <div className="mt-6 border-t border-slate-100 pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Recent LL Pass Bot Tasks
+                </h4>
+                <button
+                  type="button"
+                  onClick={loadLlPassTasks}
+                  disabled={llPassTasksLoading}
+                  className="text-xs font-semibold text-sky-600 hover:text-sky-700 flex items-center gap-1"
+                >
+                  <RefreshCw size={12} className={llPassTasksLoading ? "animate-spin" : ""} />
+                  Refresh List
+                </button>
+              </div>
+
+              {llPassTasks.length === 0 ? (
+                <p className="text-xs text-slate-400 text-center py-4">
+                  No LL Pass Bot tasks submitted yet.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-56 overflow-y-auto">
+                  {llPassTasks.map((t) => {
+                    const statusLower = String(t.status || "pending").toLowerCase();
+                    const badgeClass =
+                      statusLower === "completed"
+                        ? "bg-emerald-100 text-emerald-700"
+                        : statusLower === "failed"
+                          ? "bg-rose-100 text-rose-700"
+                          : "bg-amber-100 text-amber-700";
+                    return (
+                      <div
+                        key={t.id || t.requestId}
+                        className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 bg-slate-50 text-xs"
+                      >
+                        <div>
+                          <div className="font-mono font-bold text-slate-800">
+                            {t.applicationNumber} <span className="text-slate-400 font-normal">· Req #{t.requestId}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {String(t.type || "exam").toUpperCase()} · ₹{Number(t.amountDebited || 0).toFixed(2)}
+                            {t.refunded ? " · Auto-Refunded" : ""}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${badgeClass}`}>
+                            {statusLower}
+                          </span>
+                          {statusLower !== "completed" && statusLower !== "failed" && (
+                            <button
+                              type="button"
+                              onClick={() => handleLlPassCheckStatus(String(t.requestId))}
+                              disabled={llPassCheckingId === String(t.requestId)}
+                              className="px-2.5 py-1 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700 flex items-center gap-1"
+                            >
+                              <RefreshCw size={12} className={llPassCheckingId === String(t.requestId) ? "animate-spin" : ""} />
+                              Check
+                            </button>
+                          )}
+                          {statusLower === "completed" && (
+                            <button
+                              type="button"
+                              onClick={() => handleLlPassScreenshot(String(t.requestId))}
+                              disabled={llPassCheckingId === String(t.requestId)}
+                              className="px-2.5 py-1 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-semibold flex items-center gap-1"
+                            >
+                              <Download size={12} />
+                              Screenshot
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -8266,24 +8657,20 @@ export default function ServicesPage() {
 
             {npciResult ? (
               <div className="p-6 space-y-4">
-                <div className={`p-4 rounded-2xl border text-center ${
-                  (npciResult.status || "").toUpperCase() === "ACTIVE"
-                    ? "bg-emerald-50 border-emerald-200"
-                    : "bg-amber-50 border-amber-200"
-                }`}>
-                  <div className={`w-12 h-12 rounded-full text-white flex items-center justify-center mx-auto mb-2 text-xl shadow ${
-                    (npciResult.status || "").toUpperCase() === "ACTIVE" ? "bg-emerald-600" : "bg-amber-600"
+                <div className={`p-4 rounded-2xl border text-center ${(npciResult.status || "").toUpperCase() === "ACTIVE"
+                  ? "bg-emerald-50 border-emerald-200"
+                  : "bg-amber-50 border-amber-200"
                   }`}>
+                  <div className={`w-12 h-12 rounded-full text-white flex items-center justify-center mx-auto mb-2 text-xl shadow ${(npciResult.status || "").toUpperCase() === "ACTIVE" ? "bg-emerald-600" : "bg-amber-600"
+                    }`}>
                     {(npciResult.status || "").toUpperCase() === "ACTIVE" ? "✓" : "!"}
                   </div>
-                  <h4 className={`font-bold text-base ${
-                    (npciResult.status || "").toUpperCase() === "ACTIVE" ? "text-emerald-950" : "text-amber-950"
-                  }`}>
+                  <h4 className={`font-bold text-base ${(npciResult.status || "").toUpperCase() === "ACTIVE" ? "text-emerald-950" : "text-amber-950"
+                    }`}>
                     {npciResult.bank || "Mapped Bank"}
                   </h4>
-                  <p className={`text-xs mt-0.5 font-bold ${
-                    (npciResult.status || "").toUpperCase() === "ACTIVE" ? "text-emerald-700" : "text-amber-700"
-                  }`}>
+                  <p className={`text-xs mt-0.5 font-bold ${(npciResult.status || "").toUpperCase() === "ACTIVE" ? "text-emerald-700" : "text-amber-700"
+                    }`}>
                     NPCI / DBT Status: {npciResult.status || "ACTIVE"}
                   </p>
                 </div>
@@ -8429,16 +8816,14 @@ export default function ServicesPage() {
 
             {gstResult ? (
               <div className="p-6 space-y-4">
-                <div className={`p-4 rounded-2xl border text-center ${
-                  (gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
-                    ? "bg-emerald-50 border-emerald-200"
-                    : "bg-amber-50 border-amber-200"
-                }`}>
-                  <div className={`w-12 h-12 rounded-full text-white flex items-center justify-center mx-auto mb-2 text-xl shadow ${
-                    (gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
-                      ? "bg-emerald-600"
-                      : "bg-amber-600"
+                <div className={`p-4 rounded-2xl border text-center ${(gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
+                  ? "bg-emerald-50 border-emerald-200"
+                  : "bg-amber-50 border-amber-200"
                   }`}>
+                  <div className={`w-12 h-12 rounded-full text-white flex items-center justify-center mx-auto mb-2 text-xl shadow ${(gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
+                    ? "bg-emerald-600"
+                    : "bg-amber-600"
+                    }`}>
                     {(gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active") ? "✓" : "!"}
                   </div>
                   <h4 className="font-bold text-slate-900 text-base">
@@ -8447,11 +8832,10 @@ export default function ServicesPage() {
                   <p className="text-xs text-slate-600 mt-0.5">
                     Legal Name: <strong>{gstResult.details?.legalName || gstResult.legalName || "N/A"}</strong>
                   </p>
-                  <span className={`inline-block mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    (gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-amber-100 text-amber-800"
-                  }`}>
+                  <span className={`inline-block mt-2 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${(gstResult.status || gstResult.details?.status || "").toLowerCase().includes("active")
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                    }`}>
                     Status: {gstResult.details?.status || gstResult.status || "Active"}
                   </span>
                 </div>
@@ -10675,11 +11059,10 @@ export default function ServicesPage() {
                           </td>
                           <td className="p-2.5 text-slate-700">{it.state || "N/A"}</td>
                           <td className="p-2.5 pr-3 text-right">
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              (it.auth_status === "Active" || it.authStatus === "Active")
-                                ? "bg-emerald-100 text-emerald-700"
-                                : "bg-amber-100 text-amber-700"
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${(it.auth_status === "Active" || it.authStatus === "Active")
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-amber-100 text-amber-700"
+                              }`}>
                               {it.auth_status || it.authStatus || "Active"}
                             </span>
                           </td>
@@ -11418,7 +11801,7 @@ export default function ServicesPage() {
                 <strong
                   className={
                     Number(wallet?.balance || 0) <
-                    getDynamicService(selectedDynamicService.id, selectedDynamicService.defaultPrice).price
+                      getDynamicService(selectedDynamicService.id, selectedDynamicService.defaultPrice).price
                       ? "text-rose-600 font-bold"
                       : "text-slate-900 font-semibold"
                   }
@@ -11638,10 +12021,10 @@ export default function ServicesPage() {
                             cfg.type === "tel" && (paramName.toLowerCase().includes("aadhaar") || paramName.toLowerCase().includes("uid"))
                               ? 12
                               : cfg.type === "tel" && paramName.toLowerCase().includes("mobile")
-                              ? 10
-                              : cfg.type === "tel" && paramName.toLowerCase().includes("pin")
-                              ? 6
-                              : undefined
+                                ? 10
+                                : cfg.type === "tel" && paramName.toLowerCase().includes("pin")
+                                  ? 6
+                                  : undefined
                           }
                           style={
                             !cfg.type || cfg.type === "text"
@@ -11667,7 +12050,7 @@ export default function ServicesPage() {
                       disabled={
                         dynamicLoading ||
                         Number(wallet?.balance || 0) <
-                          getDynamicService(selectedDynamicService.id, selectedDynamicService.defaultPrice).price
+                        getDynamicService(selectedDynamicService.id, selectedDynamicService.defaultPrice).price
                       }
                       className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-blue-500/20 transition flex items-center justify-center gap-2"
                     >
@@ -11692,10 +12075,10 @@ export default function ServicesPage() {
                     </button>
                     {Number(wallet?.balance || 0) <
                       getDynamicService(selectedDynamicService.id, selectedDynamicService.defaultPrice).price && (
-                      <p className="text-[11px] text-rose-600 font-semibold text-center mt-2">
-                        Insufficient wallet balance. Please top up your wallet in the Wallet page.
-                      </p>
-                    )}
+                        <p className="text-[11px] text-rose-600 font-semibold text-center mt-2">
+                          Insufficient wallet balance. Please top up your wallet in the Wallet page.
+                        </p>
+                      )}
                   </div>
                 </form>
               )}
