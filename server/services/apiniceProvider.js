@@ -954,7 +954,7 @@ export class ApiniceProvider {
     if (
       response.status === "error" ||
       response.status === false ||
-      (!response.data && !response.pan_number)
+      (!response.data && !response.pan_number && !response.pan)
     ) {
       throw new Error(response.message || "PAN record not found for this Aadhaar number")
     }
