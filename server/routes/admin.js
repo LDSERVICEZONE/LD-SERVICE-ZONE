@@ -49,6 +49,9 @@ export async function handleAdminRoutes(context) {
 
   // POST /api/admin/announcement
   if (pathName === "/api/admin/announcement" && req.method === "POST") {
+    if (!isSuperAdmin) {
+      return respond(403, { error: "Only Super Admin can update the global announcement." })
+    }
     const input = await parseJson(req)
     const text = String(input?.text || "").trim()
     const tone = ["info", "success", "warning", "critical"].includes(input?.tone) ? input.tone : "info"
@@ -737,6 +740,9 @@ export async function handleAdminRoutes(context) {
 
   // POST /api/admin/retailer (1-Click Onboard Retailer)
   if (pathName === "/api/admin/retailer" && req.method === "POST") {
+    if (!isSuperAdmin && auth.user.adminRole !== "verification_agent") {
+      return respond(403, { error: "Not authorized to onboard retailers." })
+    }
     const input = await parseJson(req)
     const name = String(input.name || "").trim()
     const email = String(input.email || "").trim().toLowerCase()
@@ -1070,6 +1076,9 @@ export async function handleAdminRoutes(context) {
   }
 
   if (pathName === "/api/admin/audit" && req.method === "GET") {
+    if (!isSuperAdmin) {
+      return respond(403, { error: "Only Super Admin can view system audit logs." })
+    }
     return respond(200, { logs: db.auditLogs.slice(0, 300) })
   }
 

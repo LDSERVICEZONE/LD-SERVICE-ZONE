@@ -1945,18 +1945,18 @@ export default function ServicesPage() {
             <h3 style="margin:8px 0 0;color:#4f46e5;">Voter Electoral Search & Verification Slip</h3>
           </div>
           <div class="meta">
-            <div><strong>EPIC No:</strong> ${voter.epic_number || "N/A"}</div>
-            <div><strong>Verified On:</strong> ${new Date().toLocaleString("en-IN")}</div>
+            <div><strong>EPIC No:</strong> ${escapeHtml(voter.epic_number || "N/A")}</div>
+            <div><strong>Verified On:</strong> ${escapeHtml(new Date().toLocaleString("en-IN"))}</div>
           </div>
           <table class="table">
-            <tr><td class="label">Citizen Full Name</td><td><strong>${voter.full_name || "N/A"}</strong> ${voter.full_name_l1 ? "(" + voter.full_name_l1 + ")" : ""}</td></tr>
-            <tr><td class="label">Relative Name & Type</td><td>${voter.relation_name || "N/A"} (${voter.relation_type || "Father / Spouse"})</td></tr>
-            <tr><td class="label">Age & Gender</td><td>${voter.age || "N/A"} Years · ${voter.gender || "N/A"}</td></tr>
-            <tr><td class="label">Assembly Constituency</td><td>${voter.assembly || "N/A"}</td></tr>
-            <tr><td class="label">Parliamentary Constituency</td><td>${voter.parliament || "N/A"}</td></tr>
-            <tr><td class="label">District & State</td><td>${voter.district || "N/A"}, ${voter.state || "N/A"}</td></tr>
-            <tr><td class="label">Polling Station / Booth</td><td>${voter.polling_station || "N/A"}</td></tr>
-            <tr><td class="label">Part No & Serial No</td><td>Part ${voter.part_number || "N/A"} · Serial ${voter.serial_number || "N/A"}</td></tr>
+            <tr><td class="label">Citizen Full Name</td><td><strong>${escapeHtml(voter.full_name || "N/A")}</strong> ${voter.full_name_l1 ? "(" + escapeHtml(voter.full_name_l1) + ")" : ""}</td></tr>
+            <tr><td class="label">Relative Name & Type</td><td>${escapeHtml(voter.relation_name || "N/A")} (${escapeHtml(voter.relation_type || "Father / Spouse")})</td></tr>
+            <tr><td class="label">Age & Gender</td><td>${escapeHtml(voter.age || "N/A")} Years · ${escapeHtml(voter.gender || "N/A")}</td></tr>
+            <tr><td class="label">Assembly Constituency</td><td>${escapeHtml(voter.assembly || "N/A")}</td></tr>
+            <tr><td class="label">Parliamentary Constituency</td><td>${escapeHtml(voter.parliament || "N/A")}</td></tr>
+            <tr><td class="label">District & State</td><td>${escapeHtml(voter.district || "N/A")}, ${escapeHtml(voter.state || "N/A")}</td></tr>
+            <tr><td class="label">Polling Station / Booth</td><td>${escapeHtml(voter.polling_station || "N/A")}</td></tr>
+            <tr><td class="label">Part No & Serial No</td><td>Part ${escapeHtml(voter.part_number || "N/A")} · Serial ${escapeHtml(voter.serial_number || "N/A")}</td></tr>
           </table>
           <div class="footer">
             This is a computerized electronic voter verification enquiry receipt issued by LD Service Zone.<br/>

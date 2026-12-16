@@ -14,6 +14,11 @@ export function checkRateLimit(key, maxRequests = 10, windowMs = 60_000) {
     entry.count += 1
   }
 
+  if (rateLimits.size > 5000) {
+    for (const [k, v] of rateLimits.entries()) {
+      if (currentTime > v.resetAt) rateLimits.delete(k)
+    }
+  }
   rateLimits.set(key, entry)
   if (entry.count > maxRequests) {
     return {
