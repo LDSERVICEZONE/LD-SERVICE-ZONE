@@ -1,6 +1,7 @@
 import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
 import { seedApiniceServices } from "./apinice.js"
+import { seedLlManualService } from "./llManual.js"
 
 export async function handleCatalogRoutes(context) {
   const { req, res, pathName, db, send, saveDb, requireAuth, audit } = context
@@ -13,6 +14,7 @@ export async function handleCatalogRoutes(context) {
 
   if (pathName === "/api/services" && req.method === "GET") {
     seedApiniceServices(db)
+    seedLlManualService(db)
     return respond(200, { services: db.services || [] })
   }
 
@@ -31,8 +33,8 @@ export async function handleCatalogRoutes(context) {
     const processingTime = String(input.processingTime || "1-3 days").trim()
     const documents = Array.isArray(input.documents)
       ? input.documents
-          .map((document) => String(document).trim())
-          .filter(Boolean)
+        .map((document) => String(document).trim())
+        .filter(Boolean)
       : []
     const customerPrice = Number(input.customerPrice)
     const commission = Number(input.commission)

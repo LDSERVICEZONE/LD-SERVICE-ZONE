@@ -22,6 +22,7 @@ import { handleWalletRoutes } from "./server/routes/wallet.js"
 import { handleRechargeRoutes } from "./server/routes/recharge.js"
 import { handlePanMitraRoutes } from "./server/routes/panmitra.js"
 import { handleApiniceRoutes, seedApiniceServices } from "./server/routes/apinice.js"
+import { handleLlManualRoutes, seedLlManualService } from "./server/routes/llManual.js"
 import { handleDistributorRoutes } from "./server/routes/distributor.js"
 import {
   creditDistributorCommission,
@@ -79,9 +80,9 @@ fs.mkdirSync(uploadDir, { recursive: true })
 fs.mkdirSync(kycDir, { recursive: true })
 const PORT = Number(
   process.env.LD_API_PORT ||
-    (process.env.API_PORT && process.env.API_PORT !== process.env.PORT
-      ? process.env.API_PORT
-      : 8787),
+  (process.env.API_PORT && process.env.API_PORT !== process.env.PORT
+    ? process.env.API_PORT
+    : 8787),
 )
 const SESSION_DAYS = 7
 const SUPABASE_URL = String(process.env.SUPABASE_URL || "").replace(/\/$/, "")
@@ -629,7 +630,7 @@ async function promotePendingSignup(db, pending, authUser) {
     db.users.some(
       (u) =>
         normalizeIndianMobile(u.mobile) ===
-          normalizeIndianMobile(pending.mobile) &&
+        normalizeIndianMobile(pending.mobile) &&
         String(u.email).toLowerCase() !== pending.email.toLowerCase(),
     )
   )
@@ -680,20 +681,20 @@ async function promotePendingSignup(db, pending, authUser) {
     role: signupRole,
     ...(signupRole === "distributor"
       ? {
-          referralCode: username,
-          distributorSignupFeeAmount: distSettings.distributorSignupFee,
-          distributorFeeStatus:
-            distSettings.distributorSignupFee > 0 ? "pending" : "paid",
-        }
+        referralCode: username,
+        distributorSignupFeeAmount: distSettings.distributorSignupFee,
+        distributorFeeStatus:
+          distSettings.distributorSignupFee > 0 ? "pending" : "paid",
+      }
       : {
-          ...(resolvedDistributorId ? { distributorId: resolvedDistributorId } : {}),
-          ...(distSettings.retailerCreationFee > 0
-            ? {
-                retailerFeeAmount: distSettings.retailerCreationFee,
-                retailerFeeStatus: "pending",
-              }
-            : {}),
-        }),
+        ...(resolvedDistributorId ? { distributorId: resolvedDistributorId } : {}),
+        ...(distSettings.retailerCreationFee > 0
+          ? {
+            retailerFeeAmount: distSettings.retailerCreationFee,
+            retailerFeeStatus: "pending",
+          }
+          : {}),
+      }),
     status: "active",
     kycStatus: "pending",
     passwordHash: pending.passwordHash,
@@ -890,6 +891,20 @@ export async function handleRequest(req, res) {
       ensureWallet,
     })
     if (apiniceHandled) return
+    const llManualHandled = await handleLlManualRoutes({
+      req,
+      res,
+      pathName,
+      db,
+      send,
+      saveDb,
+      requireAuth,
+      audit,
+      ensureWallet,
+      storePrivateFile,
+      readPrivateFile,
+    })
+    if (llManualHandled) return
     const applicationHandled = await handleApplicationRoutes({
       req,
       res,
@@ -988,8 +1003,7 @@ if (!process.env.VERCEL && process.env.LD_NO_LISTEN !== "true") {
   })
   server.listen(PORT, "0.0.0.0", () =>
     console.log(
-      `LD SERVICE ZONE API running on http://localhost:${PORT} | payment: ${
-        RAZORPAY_KEY_ID ? "Razorpay" : "Demo"
+      `LD SERVICE ZONE API running on http://localhost:${PORT} | payment: ${RAZORPAY_KEY_ID ? "Razorpay" : "Demo"
       }`,
     ),
   )

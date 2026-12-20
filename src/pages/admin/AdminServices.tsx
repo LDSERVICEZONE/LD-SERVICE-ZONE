@@ -138,6 +138,7 @@ export const DEFAULT_SUBCATEGORIES: Record<string, string> = {
   "SVC-RC-PRINT": "RC Services",
   "SVC-DL-PRINT": "Driving Licence",
   "SVC-LL-PDF": "Driving Licence",
+  "SVC-LL-PASS-MANUAL": "Driving Licence",
   "SVC-LL-PASS-BOT": "Driving Licence",
   "SVC-VEHICLE-CHALLAN": "Vehicle Verification",
   "SVC-CHASSIS-TO-RC": "Vehicle Verification",
