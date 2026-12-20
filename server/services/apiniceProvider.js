@@ -275,12 +275,16 @@ export class ApiniceProvider {
       formattedDob = `${dd}-${mm}-${yyyy}`
     }
 
-    const response = await this.request("abha_card_download", {
-      method: "POST",
-      body: {
-        uidNumber: cleanUid,
-        dob: formattedDob,
-      },
+    const key = this.getApiKey()
+    const query = new URLSearchParams({
+      apiKey: key,
+      api_key: key,
+      uidNumber: cleanUid,
+      dob: formattedDob,
+    })
+
+    const response = await this.request(`abha_card_download?${query.toString()}`, {
+      method: "GET",
       timeoutMs: 60000,
     })
 
@@ -512,7 +516,7 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const endpoint = `rc_to_mobile?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&vehicle=${encodeURIComponent(cleanVehicle)}&rcno=${encodeURIComponent(cleanVehicle)}`
+    const endpoint = `rc_to_mobile?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&vehicalNumber=${encodeURIComponent(cleanVehicle)}&vehicle=${encodeURIComponent(cleanVehicle)}&rcno=${encodeURIComponent(cleanVehicle)}`
 
     const response = await this.request(endpoint, {
       method: "GET",
@@ -1330,14 +1334,14 @@ export class ApiniceProvider {
     }
 
     const key = this.getApiKey()
-    const body = {
+    const query = new URLSearchParams({
+      apiKey: key,
       api_key: key,
       gst: cleanGst,
-    }
+    })
 
-    const response = await this.request("gst_to_pan_verification", {
-      method: "POST",
-      body,
+    const response = await this.request(`gst_to_pan_verification?${query.toString()}`, {
+      method: "GET",
       timeoutMs: 45000,
     })
 
@@ -2842,6 +2846,8 @@ export class ApiniceProvider {
     const key = this.getApiKey();
     const query = new URLSearchParams({ apiKey: key, api_key: key });
     if (input.applicationNumber !== undefined) query.set("applicationNumber", String(input.applicationNumber));
+    const applicantName = input.name ?? input.applicantName ?? "";
+    if (applicantName) query.set("name", String(applicantName));
     
     // Also set common aliases
     
