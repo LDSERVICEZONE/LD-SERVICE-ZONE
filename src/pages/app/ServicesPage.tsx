@@ -27,7 +27,8 @@ import PanPrintManualModal from "./services/modals/PanPrintManualModal";
 import VehicleModals from "./services/modals/VehicleModals";
 import VoterModals from "./services/modals/VoterModals";
 import AadhaarCitizenModals from "./services/modals/AadhaarCitizenModals";
-import PanGstUtilityModals from "./services/modals/PanGstUtilityModals";
+import GstUtilityModals from "./services/modals/GstUtilityModals";
+import PanLookupModals from "./services/modals/PanLookupModals";
 import DynamicServiceModal from "./services/modals/DynamicServiceModal";
 import { useWallet } from "@/features/session/AppContext";
 
@@ -1544,8 +1545,7 @@ export default function ServicesPage() {
         onRefreshWallet={refreshWallet}
         getDynamicService={getDynamicService}
       />
-
-      <PanGstUtilityModals
+      <GstUtilityModals
         gstModalOpen={gstModalOpen}
         onCloseGst={() => setGstModalOpen(false)}
         passportModalOpen={passportModalOpen}
@@ -1554,6 +1554,15 @@ export default function ServicesPage() {
         onCloseIfsc={() => setIfscModalOpen(false)}
         billModalOpen={billModalOpen}
         onCloseBill={() => setBillModalOpen(false)}
+        mobileToRcModalOpen={mobileToRcModalOpen}
+        onCloseMobileToRc={() => setMobileToRcModalOpen(false)}
+        walletBalance={Number(wallet?.balance || 0)}
+        onBalanceChange={updateBalance}
+        onRefreshWallet={refreshWallet}
+        getDynamicService={getDynamicService}
+      />
+
+      <PanLookupModals
         panFindModalOpen={panFindModalOpen}
         onClosePanFind={() => setPanFindModalOpen(false)}
         panDetailsModalOpen={panDetailsModalOpen}
@@ -1564,8 +1573,6 @@ export default function ServicesPage() {
         onClosePanToGst={() => setPanToGstModalOpen(false)}
         panToAadhaarModalOpen={panToAadhaarModalOpen}
         onClosePanToAadhaar={() => setPanToAadhaarModalOpen(false)}
-        mobileToRcModalOpen={mobileToRcModalOpen}
-        onCloseMobileToRc={() => setMobileToRcModalOpen(false)}
         panAddressModalOpen={panAddressModalOpen}
         onClosePanAddress={() => setPanAddressModalOpen(false)}
         panOcrModalOpen={panOcrModalOpen}
