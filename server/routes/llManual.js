@@ -1,5 +1,6 @@
 import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
+import { verifyFileMagicBytes, withUserLock } from "../lib/security.js"
 import { creditDistributorCommission } from "../services/distributorService.js"
 
 const ALLOWED_PHOTO_TYPES = new Set(["image/jpeg", "image/png"])
@@ -96,9 +97,16 @@ export async function handleLlManualRoutes(context) {
     requireAuth,
     audit: baseAudit,
     ensureWallet,
+    encrypt = (v) => v,
+    decrypt = (v) => v,
     storePrivateFile,
     readPrivateFile,
   } = context
+
+  const publicRecord = (r) => ({
+    ...r,
+    password: r?.password ? decrypt(r.password) : "",
+  })
 
   if (!pathName.startsWith("/api/ll-manual")) {
     return false
@@ -145,7 +153,7 @@ export async function handleLlManualRoutes(context) {
 
     return respond(200, {
       ok: true,
-      requests: list,
+      requests: list.map(publicRecord),
     })
   }
 
@@ -194,12 +202,12 @@ export async function handleLlManualRoutes(context) {
       if (!state) return respond(400, { error: "State is required." })
     }
 
-    // Optional passport photo validation (JPG/PNG, max 2 MB)
+    // Optional passport photo validation (JPG/PNG, max 2 MB + magic-byte check)
     let photoMeta = null
     if (input.photoDataUrl) {
       const parsed = parseDataUrl(input.photoDataUrl)
-      if (!parsed || !ALLOWED_PHOTO_TYPES.has(parsed.mimeType)) {
-        return respond(400, { error: "Photo must be a JPG or PNG image." })
+      if (!parsed || !ALLOWED_PHOTO_TYPES.has(parsed.mimeType) || !verifyFileMagicBytes(parsed.buffer, parsed.mimeType)) {
+        return respond(400, { error: "Photo must be a valid JPG or PNG image." })
       }
       if (parsed.buffer.length > MAX_PHOTO_BYTES) {
         return respond(400, { error: "Photo must be under 2 MB." })
@@ -233,7 +241,7 @@ export async function handleLlManualRoutes(context) {
 
       existing.name = name || existing.name
       existing.dob = dob
-      existing.password = password || existing.password
+      existing.password = password ? encrypt(password) : existing.password
       existing.state = state || existing.state
       if (photoMeta) {
         existing.photo = photoMeta
@@ -253,95 +261,97 @@ export async function handleLlManualRoutes(context) {
       return respond(200, {
         ok: true,
         reapplied: true,
-        request: existing,
+        request: publicRecord(existing),
         message: "Application re-submitted successfully (no new charge).",
       })
     }
 
-    // New submission: check & debit wallet
-    const requiredPrice =
-      requestType === "forgot_password"
-        ? getManualPrice(db, "SVC-LL-PASS-FORGOT", 10).price
-        : svcCfg.price
+    // New submission: serialize per-user wallet debit to prevent concurrent double-spend
+    return await withUserLock(auth.user.id, async () => {
+      const requiredPrice =
+        requestType === "forgot_password"
+          ? getManualPrice(db, "SVC-LL-PASS-FORGOT", 10).price
+          : svcCfg.price
 
-    const wallet = ensureWallet(auth.user.id)
-    if (Number(wallet.balance) < requiredPrice) {
-      return respond(400, {
-        error: `Insufficient wallet balance. Required: ₹${requiredPrice.toFixed(2)}, Current: ₹${Number(wallet.balance).toFixed(2)}.`,
-        required: requiredPrice,
-        balance: Number(wallet.balance),
+      const wallet = ensureWallet(auth.user.id)
+      if (Number(wallet.balance) < requiredPrice) {
+        return respond(400, {
+          error: `Insufficient wallet balance. Required: ₹${requiredPrice.toFixed(2)}, Current: ₹${Number(wallet.balance).toFixed(2)}.`,
+          required: requiredPrice,
+          balance: Number(wallet.balance),
+        })
+      }
+
+      const balanceBefore = Number(wallet.balance)
+      const balanceAfter = Number((balanceBefore - requiredPrice).toFixed(2))
+      wallet.balance = balanceAfter
+      wallet.updatedAt = now()
+
+      const txId = createId("TXN")
+      const reqId = createId("LLM")
+      const shortType = requestType === "forgot_password" ? "Forgot Password" : "New Apply"
+
+      if (!Array.isArray(db.walletLedger)) {
+        db.walletLedger = []
+      }
+      db.walletLedger.unshift({
+        id: txId,
+        userId: auth.user.id,
+        type: "debit",
+        reference: txId,
+        amount: requiredPrice,
+        balanceBefore,
+        balanceAfter,
+        description: `LL Pass Application (${shortType}, App: ${applicationNumber})`,
+        serviceId: "SVC-LL-PASS-MANUAL",
+        referenceId: applicationNumber,
+        status: "success",
+        createdAt: now(),
       })
-    }
 
-    const balanceBefore = Number(wallet.balance)
-    const balanceAfter = Number((balanceBefore - requiredPrice).toFixed(2))
-    wallet.balance = balanceAfter
-    wallet.updatedAt = now()
+      const record = {
+        id: reqId,
+        userId: auth.user.id,
+        retailerName: auth.user.name || auth.user.email || "Retailer",
+        requestType,
+        name: requestType === "forgot_password" ? "Forgot Password Request" : name,
+        applicationNumber,
+        dob,
+        password: requestType === "forgot_password" ? "" : encrypt(password),
+        state: requestType === "forgot_password" ? "" : state,
+        photo: photoMeta,
+        resultFile: null,
+        remarks: "",
+        status: "pending",
+        amountDebited: requiredPrice,
+        refunded: false,
+        ledgerId: txId,
+        createdAt: now(),
+        updatedAt: now(),
+      }
 
-    const txId = createId("TXN")
-    const reqId = createId("LLM")
-    const shortType = requestType === "forgot_password" ? "Forgot Password" : "New Apply"
+      db.llManualRequests.unshift(record)
+      pushAdminNotification(db, record)
 
-    if (!Array.isArray(db.walletLedger)) {
-      db.walletLedger = []
-    }
-    db.walletLedger.unshift({
-      id: txId,
-      userId: auth.user.id,
-      type: "debit",
-      reference: txId,
-      amount: requiredPrice,
-      balanceBefore,
-      balanceAfter,
-      description: `LL Pass Application (${shortType}, App: ${applicationNumber})`,
-      serviceId: "SVC-LL-PASS-MANUAL",
-      referenceId: applicationNumber,
-      status: "success",
-      createdAt: now(),
-    })
+      auditWithCommission(db, auth.user, "SERVICE_PURCHASE", "wallet", txId, {
+        serviceId: "SVC-LL-PASS-MANUAL",
+        serviceName: svcCfg.name,
+        requestType,
+        requestId: reqId,
+        amount: requiredPrice,
+        balanceAfter,
+        identifier: applicationNumber,
+      })
 
-    const record = {
-      id: reqId,
-      userId: auth.user.id,
-      retailerName: auth.user.name || auth.user.email || "Retailer",
-      requestType,
-      name: requestType === "forgot_password" ? "Forgot Password Request" : name,
-      applicationNumber,
-      dob,
-      password: requestType === "forgot_password" ? "" : password,
-      state: requestType === "forgot_password" ? "" : state,
-      photo: photoMeta,
-      resultFile: null,
-      remarks: "",
-      status: "pending",
-      amountDebited: requiredPrice,
-      refunded: false,
-      ledgerId: txId,
-      createdAt: now(),
-      updatedAt: now(),
-    }
+      await saveDb(db)
 
-    db.llManualRequests.unshift(record)
-    pushAdminNotification(db, record)
-
-    auditWithCommission(db, auth.user, "SERVICE_PURCHASE", "wallet", txId, {
-      serviceId: "SVC-LL-PASS-MANUAL",
-      serviceName: svcCfg.name,
-      requestType,
-      requestId: reqId,
-      amount: requiredPrice,
-      balanceAfter,
-      identifier: applicationNumber,
-    })
-
-    await saveDb(db)
-
-    return respond(201, {
-      ok: true,
-      request: record,
-      debited: requiredPrice,
-      balance: balanceAfter,
-      message: `${shortType} request submitted to Admin queue.`,
+      return respond(201, {
+        ok: true,
+        request: publicRecord(record),
+        debited: requiredPrice,
+        balance: balanceAfter,
+        message: `${shortType} request submitted to Admin queue.`,
+      })
     })
   }
 
@@ -368,6 +378,9 @@ export async function handleLlManualRoutes(context) {
     res.writeHead(200, {
       "Content-Type": record.photo.mimeType || "image/jpeg",
       "Content-Disposition": `inline; filename="${record.photo.fileName || "photo.jpg"}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "sandbox",
     })
     res.end(buffer)
     return true
@@ -396,6 +409,9 @@ export async function handleLlManualRoutes(context) {
     res.writeHead(200, {
       "Content-Type": record.resultFile.mimeType || "application/octet-stream",
       "Content-Disposition": `attachment; filename="${record.resultFile.fileName || "ll-result"}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "sandbox",
     })
     res.end(buffer)
     return true
@@ -431,11 +447,11 @@ export async function handleLlManualRoutes(context) {
       return respond(400, { error: "Please enter remarks / reason for rejection or re-apply." })
     }
 
-    // Optional result file upload (when marking success)
+    // Optional result file upload (when marking success) + magic-byte validation
     if (input.resultDataUrl) {
       const parsed = parseDataUrl(input.resultDataUrl)
-      if (!parsed || !ALLOWED_RESULT_TYPES.has(parsed.mimeType)) {
-        return respond(400, { error: "Result file must be JPG, PNG, WEBP, or PDF." })
+      if (!parsed || !ALLOWED_RESULT_TYPES.has(parsed.mimeType) || !verifyFileMagicBytes(parsed.buffer, parsed.mimeType)) {
+        return respond(400, { error: "Result file must be a valid JPG, PNG, WEBP, or PDF." })
       }
       if (parsed.buffer.length > MAX_RESULT_BYTES) {
         return respond(400, { error: "Result file must be under 5 MB." })
@@ -465,69 +481,71 @@ export async function handleLlManualRoutes(context) {
       }
     }
 
-    record.status = nextStatus
-    record.remarks = remarks
-    record.reviewedBy = auth.user.id
-    record.reviewedByName = auth.user.name || auth.user.email || "Admin"
-    record.reviewedByRole = auth.user.adminRole || auth.user.role
-    record.updatedAt = now()
+    return await withUserLock(record.userId, async () => {
+      record.status = nextStatus
+      record.remarks = remarks
+      record.reviewedBy = auth.user.id
+      record.reviewedByName = auth.user.name || auth.user.email || "Admin"
+      record.reviewedByRole = auth.user.adminRole || auth.user.role
+      record.updatedAt = now()
 
-    let refundedAmount = 0
-    if (nextStatus === "rejected" && !record.refunded && Number(record.amountDebited) > 0) {
-      refundedAmount = Number(record.amountDebited)
-      const wallet = ensureWallet(record.userId)
-      const balanceBefore = Number(wallet.balance)
-      const balanceAfter = Number((balanceBefore + refundedAmount).toFixed(2))
-      wallet.balance = balanceAfter
-      wallet.updatedAt = now()
+      let refundedAmount = 0
+      if (nextStatus === "rejected" && !record.refunded && Number(record.amountDebited) > 0) {
+        refundedAmount = Number(record.amountDebited)
+        const wallet = ensureWallet(record.userId)
+        const balanceBefore = Number(wallet.balance)
+        const balanceAfter = Number((balanceBefore + refundedAmount).toFixed(2))
+        wallet.balance = balanceAfter
+        wallet.updatedAt = now()
 
-      const refundTxId = createId("TXN")
-      if (!Array.isArray(db.walletLedger)) {
-        db.walletLedger = []
+        const refundTxId = createId("TXN")
+        if (!Array.isArray(db.walletLedger)) {
+          db.walletLedger = []
+        }
+        db.walletLedger.unshift({
+          id: refundTxId,
+          userId: record.userId,
+          type: "credit",
+          reference: refundTxId,
+          amount: refundedAmount,
+          balanceBefore,
+          balanceAfter,
+          description: `Refund: LL Pass Application Rejected (App: ${record.applicationNumber})`,
+          serviceId: "SVC-LL-PASS-MANUAL",
+          referenceId: record.applicationNumber,
+          status: "success",
+          createdAt: now(),
+        })
+
+        record.refunded = true
+        record.refundedAt = now()
+        record.refundLedgerId = refundTxId
+
+        if (typeof baseAudit === "function") {
+          baseAudit(db, auth.user, "LL_MANUAL_REFUND", "wallet", refundTxId, {
+            requestId: record.id,
+            applicationNumber: record.applicationNumber,
+            refundedAmount,
+            balanceAfter,
+          })
+        }
       }
-      db.walletLedger.unshift({
-        id: refundTxId,
-        userId: record.userId,
-        type: "credit",
-        reference: refundTxId,
-        amount: refundedAmount,
-        balanceBefore,
-        balanceAfter,
-        description: `Refund: LL Pass Application Rejected (App: ${record.applicationNumber})`,
-        serviceId: "SVC-LL-PASS-MANUAL",
-        referenceId: record.applicationNumber,
-        status: "success",
-        createdAt: now(),
-      })
-
-      record.refunded = true
-      record.refundedAt = now()
-      record.refundLedgerId = refundTxId
 
       if (typeof baseAudit === "function") {
-        baseAudit(db, auth.user, "LL_MANUAL_REFUND", "wallet", refundTxId, {
-          requestId: record.id,
-          applicationNumber: record.applicationNumber,
+        baseAudit(db, auth.user, "LL_MANUAL_REVIEWED", "ll_manual_request", record.id, {
+          status: nextStatus,
+          remarks,
           refundedAmount,
-          balanceAfter,
         })
       }
-    }
 
-    if (typeof baseAudit === "function") {
-      baseAudit(db, auth.user, "LL_MANUAL_REVIEWED", "ll_manual_request", record.id, {
-        status: nextStatus,
-        remarks,
+      await saveDb(db)
+
+      return respond(200, {
+        ok: true,
+        request: publicRecord(record),
         refundedAmount,
       })
-    }
-
-    await saveDb(db)
-
-    return respond(200, {
-      ok: true,
-      request: record,
-      refundedAmount,
     })
   }
 

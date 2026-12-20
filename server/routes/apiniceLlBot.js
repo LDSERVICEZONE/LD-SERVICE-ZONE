@@ -1,5 +1,6 @@
 import { parseJson } from "../lib/http.js"
 import { createId, now } from "../lib/ids.js"
+import { withUserLock } from "../lib/security.js"
 import { apiniceProvider } from "../services/apiniceProvider.js"
 import { getServiceConfig } from "../data/apiniceServices.js"
 
@@ -50,106 +51,108 @@ export async function handleApiniceLlBotRoutes({
       if (!password) return respond(400, { error: "Sarathi Login Password is required for Exam mode." })
     }
 
-    const requiredPrice =
-      taskType === "resend"
-        ? getServiceConfig(db, "SVC-LL-PASS-BOT-RESEND", 5, "LL Pass Bot (Resend OTP)").price
-        : svcConfig.price
+    return await withUserLock(auth.user.id, async () => {
+      const requiredPrice =
+        taskType === "resend"
+          ? getServiceConfig(db, "SVC-LL-PASS-BOT-RESEND", 5, "LL Pass Bot (Resend OTP)").price
+          : svcConfig.price
 
-    const wallet = ensureWallet(auth.user.id)
-    if (Number(wallet.balance) < requiredPrice) {
-      return respond(400, {
-        error: `Insufficient wallet balance. Required: ₹${requiredPrice.toFixed(2)}, Current: ₹${Number(wallet.balance).toFixed(2)}. Please recharge your wallet.`,
-        required: requiredPrice,
-        balance: Number(wallet.balance),
+      const wallet = ensureWallet(auth.user.id)
+      if (Number(wallet.balance) < requiredPrice) {
+        return respond(400, {
+          error: `Insufficient wallet balance. Required: ₹${requiredPrice.toFixed(2)}, Current: ₹${Number(wallet.balance).toFixed(2)}. Please recharge your wallet.`,
+          required: requiredPrice,
+          balance: Number(wallet.balance),
+        })
+      }
+
+      let result
+      try {
+        result = await apiniceProvider.submitLlPassBot({
+          type: taskType,
+          applicationNumber,
+          dob,
+          password,
+          pin,
+        })
+      } catch (apiErr) {
+        return respond(400, {
+          error: apiErr.message || "Failed to submit LL Pass Bot task",
+        })
+      }
+
+      const balanceBefore = Number(wallet.balance)
+      const balanceAfter = Number((balanceBefore - requiredPrice).toFixed(2))
+      wallet.balance = balanceAfter
+      wallet.updatedAt = now()
+
+      const txId = createId("TXN")
+      const description = `LL Pass Exam Bot (${taskType.toUpperCase()}, App: ${applicationNumber}, Req #${result.requestId || "N/A"})`
+
+      if (!Array.isArray(db.walletLedger)) {
+        db.walletLedger = []
+      }
+      db.walletLedger.unshift({
+        id: txId,
+        userId: auth.user.id,
+        type: "debit",
+        reference: txId,
+        amount: requiredPrice,
+        balanceBefore,
+        balanceAfter,
+        description,
+        serviceId: "SVC-LL-PASS-BOT",
+        referenceId: applicationNumber,
+        status: "success",
+        createdAt: now(),
       })
-    }
 
-    let result
-    try {
-      result = await apiniceProvider.submitLlPassBot({
-        type: taskType,
+      if (!Array.isArray(db.llPassTasks)) {
+        db.llPassTasks = []
+      }
+      const taskRecord = {
+        id: createId("LLBOT"),
+        userId: auth.user.id,
+        requestId: String(result.requestId ?? ""),
+        apiDbId: result.apiDbId || null,
+        apiTaskId: result.apiTaskId || null,
         applicationNumber,
-        dob,
-        password,
-        pin,
+        type: taskType,
+        amountDebited: requiredPrice,
+        status: result.status || "pending",
+        refunded: false,
+        ledgerId: txId,
+        createdAt: now(),
+        updatedAt: now(),
+      }
+      db.llPassTasks.unshift(taskRecord)
+
+      audit(db, auth.user, "SERVICE_PURCHASE", "wallet", txId, {
+        serviceId: "SVC-LL-PASS-BOT",
+        serviceName: svcConfig.name,
+        taskType,
+        requestId: taskRecord.requestId,
+        amount: requiredPrice,
+        balanceAfter,
+        identifier: applicationNumber,
       })
-    } catch (apiErr) {
-      return respond(400, {
-        error: apiErr.message || "Failed to submit LL Pass Bot task",
+
+      await saveDb(db)
+
+      return respond(200, {
+        ok: true,
+        service: "SVC-LL-PASS-BOT",
+        serviceName: svcConfig.name,
+        type: taskType,
+        requestId: taskRecord.requestId,
+        status: taskRecord.status,
+        debited: requiredPrice,
+        balance: balanceAfter,
+        task: taskRecord,
+        ledgerId: txId,
+        transactionId: txId,
+        message: result.message || "LL Pass Bot task submitted successfully",
       })
-    }
-
-    const balanceBefore = Number(wallet.balance)
-    const balanceAfter = Number((balanceBefore - requiredPrice).toFixed(2))
-    wallet.balance = balanceAfter
-    wallet.updatedAt = now()
-
-    const txId = createId("TXN")
-    const description = `LL Pass Exam Bot (${taskType.toUpperCase()}, App: ${applicationNumber}, Req #${result.requestId || "N/A"})`
-
-    if (!Array.isArray(db.walletLedger)) {
-      db.walletLedger = []
-    }
-    db.walletLedger.unshift({
-      id: txId,
-      userId: auth.user.id,
-      type: "debit",
-      reference: txId,
-      amount: requiredPrice,
-      balanceBefore,
-      balanceAfter,
-      description,
-      serviceId: "SVC-LL-PASS-BOT",
-      referenceId: applicationNumber,
-      status: "success",
-      createdAt: now(),
-    })
-
-    if (!Array.isArray(db.llPassTasks)) {
-      db.llPassTasks = []
-    }
-    const taskRecord = {
-      id: createId("LLBOT"),
-      userId: auth.user.id,
-      requestId: String(result.requestId ?? ""),
-      apiDbId: result.apiDbId || null,
-      apiTaskId: result.apiTaskId || null,
-      applicationNumber,
-      type: taskType,
-      amountDebited: requiredPrice,
-      status: result.status || "pending",
-      refunded: false,
-      ledgerId: txId,
-      createdAt: now(),
-      updatedAt: now(),
-    }
-    db.llPassTasks.unshift(taskRecord)
-
-    audit(db, auth.user, "SERVICE_PURCHASE", "wallet", txId, {
-      serviceId: "SVC-LL-PASS-BOT",
-      serviceName: svcConfig.name,
-      taskType,
-      requestId: taskRecord.requestId,
-      amount: requiredPrice,
-      balanceAfter,
-      identifier: applicationNumber,
-    })
-
-    await saveDb(db)
-
-    return respond(200, {
-      ok: true,
-      service: "SVC-LL-PASS-BOT",
-      serviceName: svcConfig.name,
-      type: taskType,
-      requestId: taskRecord.requestId,
-      status: taskRecord.status,
-      debited: requiredPrice,
-      balance: balanceAfter,
-      task: taskRecord,
-      ledgerId: txId,
-      transactionId: txId,
-      message: result.message || "LL Pass Bot task submitted successfully",
     })
   }
 
@@ -191,62 +194,64 @@ export async function handleApiniceLlBotRoutes({
       return respond(400, { error: apiErr.message || "Failed to check LL Pass Bot status" })
     }
 
-    task.status = statusRes.status || task.status
-    task.updatedAt = now()
+    return await withUserLock(task.userId, async () => {
+      task.status = statusRes.status || task.status
+      task.updatedAt = now()
 
-    let refundedAmount = 0
-    const wallet = ensureWallet(task.userId)
+      let refundedAmount = 0
+      const wallet = ensureWallet(task.userId)
 
-    if (String(task.status).trim().toLowerCase() === "failed" && !task.refunded && Number(task.amountDebited) > 0) {
-      refundedAmount = Number(task.amountDebited)
-      const balanceBefore = Number(wallet.balance)
-      const balanceAfter = Number((balanceBefore + refundedAmount).toFixed(2))
-      wallet.balance = balanceAfter
-      wallet.updatedAt = now()
+      if (String(task.status).trim().toLowerCase() === "failed" && !task.refunded && Number(task.amountDebited) > 0) {
+        refundedAmount = Number(task.amountDebited)
+        const balanceBefore = Number(wallet.balance)
+        const balanceAfter = Number((balanceBefore + refundedAmount).toFixed(2))
+        wallet.balance = balanceAfter
+        wallet.updatedAt = now()
 
-      const refundTxId = createId("TXN")
-      if (!Array.isArray(db.walletLedger)) {
-        db.walletLedger = []
+        const refundTxId = createId("TXN")
+        if (!Array.isArray(db.walletLedger)) {
+          db.walletLedger = []
+        }
+        db.walletLedger.unshift({
+          id: refundTxId,
+          userId: task.userId,
+          type: "credit",
+          reference: refundTxId,
+          amount: refundedAmount,
+          balanceBefore,
+          balanceAfter,
+          description: `Auto-Refund: LL Pass Bot Failed (App: ${task.applicationNumber}, Req #${requestId})`,
+          serviceId: "SVC-LL-PASS-BOT",
+          referenceId: task.applicationNumber,
+          status: "success",
+          createdAt: now(),
+        })
+
+        task.refunded = true
+        task.refundedAt = now()
+        task.refundLedgerId = refundTxId
+
+        audit(db, auth.user, "LL_PASS_BOT_REFUND", "wallet", refundTxId, {
+          serviceId: "SVC-LL-PASS-BOT",
+          requestId,
+          applicationNumber: task.applicationNumber,
+          refundedAmount,
+          balanceAfter,
+        })
       }
-      db.walletLedger.unshift({
-        id: refundTxId,
-        userId: task.userId,
-        type: "credit",
-        reference: refundTxId,
-        amount: refundedAmount,
-        balanceBefore,
-        balanceAfter,
-        description: `Auto-Refund: LL Pass Bot Failed (App: ${task.applicationNumber}, Req #${requestId})`,
-        serviceId: "SVC-LL-PASS-BOT",
-        referenceId: task.applicationNumber,
-        status: "success",
-        createdAt: now(),
-      })
 
-      task.refunded = true
-      task.refundedAt = now()
-      task.refundLedgerId = refundTxId
+      await saveDb(db)
 
-      audit(db, auth.user, "LL_PASS_BOT_REFUND", "wallet", refundTxId, {
-        serviceId: "SVC-LL-PASS-BOT",
+      return respond(200, {
+        ok: true,
         requestId,
-        applicationNumber: task.applicationNumber,
+        status: task.status,
+        canRefresh: statusRes.canRefresh,
+        refunded: Boolean(task.refunded),
         refundedAmount,
-        balanceAfter,
+        balance: Number(wallet.balance),
+        task,
       })
-    }
-
-    await saveDb(db)
-
-    return respond(200, {
-      ok: true,
-      requestId,
-      status: task.status,
-      canRefresh: statusRes.canRefresh,
-      refunded: Boolean(task.refunded),
-      refundedAmount,
-      balance: Number(wallet.balance),
-      task,
     })
   }
 

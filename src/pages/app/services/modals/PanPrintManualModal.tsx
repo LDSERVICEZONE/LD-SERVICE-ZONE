@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, CheckCircle2, Clock, Download, FileCheck, Printer, RefreshCw, X } from "lucide-react";
 import { api } from "@/shared/api/client";
-import { downloadBase64Pdf, openBase64Pdf } from "../catalogData";
+import { downloadBase64Pdf, escapeHtml, openBase64Pdf } from "../catalogData";
 
 interface PanPrintManualModalProps {
   open: boolean;
@@ -146,7 +146,7 @@ export default function PanPrintManualModal({
       <!DOCTYPE html>
       <html>
         <head>
-          <title>PAN Card Print Receipt - ${panPrintPanNo}</title>
+          <title>PAN Card Print Receipt - ${escapeHtml(panPrintPanNo)}</title>
           <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #1e293b; }
             .header { text-align: center; border-bottom: 2px solid #4338ca; padding-bottom: 12px; margin-bottom: 16px; }
@@ -165,17 +165,17 @@ export default function PanPrintManualModal({
             <h3 style="margin:8px 0 0;color:#4338ca;">High-Resolution PAN Card Manual Print Receipt</h3>
           </div>
           <div class="meta">
-            <div><strong>PAN Number:</strong> <span style="font-weight:bold;font-size:14px;font-family:monospace;color:#4338ca;">${res.panNumber || panPrintPanNo}</span></div>
-            <div><strong>Date:</strong> ${new Date().toLocaleString("en-IN")}</div>
+            <div><strong>PAN Number:</strong> <span style="font-weight:bold;font-size:14px;font-family:monospace;color:#4338ca;">${escapeHtml(res.panNumber || panPrintPanNo)}</span></div>
+            <div><strong>Date:</strong> ${escapeHtml(new Date().toLocaleString("en-IN"))}</div>
           </div>
           <table class="table">
-            <tr><td class="label">Permanent Account Number (PAN)</td><td><strong style="font-size:15px;color:#4338ca;font-family:monospace;">${res.panNumber || panPrintPanNo}</strong></td></tr>
-            <tr><td class="label">Cardholder Full Name</td><td><strong style="font-size:14px;color:#0f172a;">${panPrintName}</strong></td></tr>
-            <tr><td class="label">Father's Name</td><td><strong>${panPrintFatherName}</strong></td></tr>
-            <tr><td class="label">DOB / Gender</td><td>${panPrintDob} | ${panPrintGender}</td></tr>
-            <tr><td class="label">Print Template / Type</td><td>${panPrintType}</td></tr>
+            <tr><td class="label">Permanent Account Number (PAN)</td><td><strong style="font-size:15px;color:#4338ca;font-family:monospace;">${escapeHtml(res.panNumber || panPrintPanNo)}</strong></td></tr>
+            <tr><td class="label">Cardholder Full Name</td><td><strong style="font-size:14px;color:#0f172a;">${escapeHtml(panPrintName)}</strong></td></tr>
+            <tr><td class="label">Father's Name</td><td><strong>${escapeHtml(panPrintFatherName)}</strong></td></tr>
+            <tr><td class="label">DOB / Gender</td><td>${escapeHtml(panPrintDob)} | ${escapeHtml(panPrintGender)}</td></tr>
+            <tr><td class="label">Print Template / Type</td><td>${escapeHtml(panPrintType)}</td></tr>
             <tr><td class="label">Print Status</td><td><strong style="color:#16a34a;">HIGH-RES PDF GENERATED ✓</strong></td></tr>
-            <tr><td class="label">Transaction Reference</td><td>${res.ledgerId || res.transactionId || "N/A"}</td></tr>
+            <tr><td class="label">Transaction Reference</td><td>${escapeHtml(res.ledgerId || res.transactionId || "N/A")}</td></tr>
           </table>
           <div class="footer">
             Official UTI/NSDL formatted PAN card custom print receipt issued by LD Service Zone.<br/>

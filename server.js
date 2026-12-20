@@ -5,6 +5,7 @@ import crypto from "node:crypto"
 import { fileURLToPath } from "node:url"
 import { createId as id, now } from "./server/lib/ids.js"
 import { createResponseSender } from "./server/lib/http.js"
+import { checkRateLimit, getClientIp } from "./server/lib/rateLimit.js"
 import {
   createFieldEncryption,
   hashPassword,
@@ -714,6 +715,17 @@ export async function handleRequest(req, res) {
   if (req.method === "OPTIONS") return send(res, 204, {})
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`)
   const pathName = url.pathname
+  if (pathName.startsWith("/api/") && pathName !== "/api/health") {
+    const ipLimit = checkRateLimit(`api:${getClientIp(req)}`, 180, 60_000)
+    if (ipLimit.limited) {
+      return send(
+        res,
+        429,
+        { error: "Too many requests. Please slow down and try again." },
+        { "Retry-After": String(ipLimit.retryAfter) },
+      )
+    }
+  }
   try {
     // Refresh the shared snapshot on every request so warm serverless instances
     // cannot validate sessions against stale Supabase state.
@@ -901,6 +913,8 @@ export async function handleRequest(req, res) {
       requireAuth,
       audit,
       ensureWallet,
+      encrypt,
+      decrypt,
       storePrivateFile,
       readPrivateFile,
     })

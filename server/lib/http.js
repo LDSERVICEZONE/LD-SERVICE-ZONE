@@ -13,6 +13,21 @@ export function readRawBody(req, maxBytes = 8_000_000) {
   })
 }
 
+function stripDangerousKeys(value) {
+  if (Array.isArray(value)) {
+    return value.map(stripDangerousKeys)
+  }
+  if (value && typeof value === "object") {
+    const clean = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (k === "__proto__" || k === "constructor" || k === "prototype") continue
+      clean[k] = stripDangerousKeys(v)
+    }
+    return clean
+  }
+  return value
+}
+
 export async function parseJson(req) {
   const body = await readRawBody(req)
   if (!body) return {}
@@ -22,7 +37,7 @@ export async function parseJson(req) {
     if (!input || typeof input !== "object" || Array.isArray(input)) {
       throw new Error()
     }
-    return input
+    return stripDangerousKeys(input)
   } catch {
     throw Object.assign(new Error("Invalid JSON object"), { status: 400 })
   }
@@ -60,6 +75,9 @@ export function createResponseSender({ publicAppUrl, isVercel }) {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "X-Frame-Options": "SAMEORIGIN",
+      "X-XSS-Protection": "0",
+      "Cross-Origin-Resource-Policy": "same-site",
+      "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
       "Referrer-Policy": "strict-origin-when-cross-origin",
       "X-Permitted-Cross-Domain-Policies": "none",
       "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
