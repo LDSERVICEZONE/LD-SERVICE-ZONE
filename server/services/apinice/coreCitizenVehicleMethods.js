@@ -1,0 +1,656 @@
+function clean(value) {
+  return String(value ?? "").trim()
+}
+
+export const coreCitizenVehicleMethods = {
+  async printRc({ rcno, cardtype = "2", chiptype = "1" }) {
+    const cleanRc = clean(rcno).replace(/[\s-]/g, "").toUpperCase()
+    if (!cleanRc) {
+      throw new Error("Vehicle Registration Number (RC Number) is required")
+    }
+
+    const response = await this.request("rc_print", {
+      method: "POST",
+      body: {
+        rcno: cleanRc,
+        cardtype: String(cardtype || "2"),
+        chiptype: String(chiptype || "1"),
+      },
+      timeoutMs: 60000,
+    })
+
+    const pdf = response.pdf || response.data?.pdf || response.data?.url || null
+    if (
+      response.status === "error" ||
+      response.status === "404" ||
+      response.status === 400 ||
+      (!pdf && !response.data)
+    ) {
+      throw new Error(response.message || response.data?.message || "Failed to generate RC print")
+    }
+
+    return {
+      success: true,
+      service: "RC_PRINT",
+      rcno: cleanRc,
+      pdf,
+      applicationNo: response.application_no || response.data?.application_no || null,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async printDl({ dlno, dob, cardtype = "1" }) {
+    const cleanDl = clean(dlno).replace(/\s+/g, "").toUpperCase()
+    const cleanDob = clean(dob)
+
+    if (!cleanDl) throw new Error("Driving Licence Number is required")
+    if (!cleanDob) throw new Error("Date of Birth is required (format: DD-MM-YYYY)")
+
+    // Normalize DOB if format is YYYY-MM-DD
+    let formattedDob = cleanDob
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+      const [yyyy, mm, dd] = cleanDob.split("-")
+      formattedDob = `${dd}-${mm}-${yyyy}`
+    }
+
+    const response = await this.request("dl_print", {
+      method: "POST",
+      body: {
+        dlno: cleanDl,
+        dob: formattedDob,
+        cardtype: String(cardtype || "1"),
+      },
+      timeoutMs: 60000,
+    })
+
+    const pdf = response.pdf || response.data?.pdf || response.data?.url || null
+    if (
+      response.status === "error" ||
+      response.status === "404" ||
+      response.status === 400 ||
+      (!pdf && !response.data)
+    ) {
+      throw new Error(response.message || response.data?.message || "Failed to generate Driving Licence print")
+    }
+
+    return {
+      success: true,
+      service: "DL_PRINT",
+      dlno: cleanDl,
+      pdf,
+      applicationNo: response.application_no || response.data?.application_no || null,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async printRation({ rationno, card_type = "1" }) {
+    const cleanRation = clean(rationno).replace(/\s+/g, "")
+    if (!cleanRation) throw new Error("Ration Card Number is required")
+
+    const response = await this.request("ration_print", {
+      method: "POST",
+      body: {
+        rationno: cleanRation,
+        card_type: String(card_type || "1"),
+      },
+      timeoutMs: 60000,
+    })
+
+    const pdf = response.pdf || response.data?.pdf || response.data?.url || null
+    if (
+      response.status === "error" ||
+      response.status === "404" ||
+      response.status === 400 ||
+      (!pdf && !response.data)
+    ) {
+      throw new Error(response.message || response.data?.message || "Failed to generate Ration Card print")
+    }
+
+    return {
+      success: true,
+      service: "RATION_PRINT",
+      rationno: cleanRation,
+      pdf,
+      applicationNo: response.application_no || response.data?.application_no || null,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async checkVehicleChallan(vehicleNumber) {
+    const cleanVehicle = clean(vehicleNumber).replace(/[\s-]/g, "").toUpperCase()
+    if (!cleanVehicle) {
+      throw new Error("Vehicle Registration Number is required")
+    }
+
+    const response = await this.request("challan_by_vehicle", {
+      method: "POST",
+      body: {
+        vehicle: cleanVehicle,
+      },
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false && !response.data) {
+      throw new Error(response.message || "Failed to fetch vehicle challan records")
+    }
+
+    const data = response.data || {}
+    return {
+      success: true,
+      service: "VEHICLE_CHALLAN",
+      vehicleNumber: cleanVehicle,
+      challanCount: data.challan_count ?? (Array.isArray(data.challans) ? data.challans.length : 0),
+      totalAmount: data.total_amount ?? 0,
+      challans: Array.isArray(data.challans) ? data.challans : [],
+      message: response.message || "Vehicle challan lookup completed",
+      balanceRemaining: response.balance || response.balance_remaining,
+    }
+  },
+
+  async downloadAbhaCard({ uidNumber, dob }) {
+    const cleanUid = clean(uidNumber).replace(/[\s-]/g, "")
+    const cleanDob = clean(dob)
+
+    if (!cleanUid || cleanUid.length !== 12) {
+      throw new Error("Valid 12-digit Aadhaar / UID number is required")
+    }
+    if (!cleanDob) {
+      throw new Error("Date of Birth is required (format: DD-MM-YYYY)")
+    }
+
+    // Normalize DOB if YYYY-MM-DD
+    let formattedDob = cleanDob
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+      const [yyyy, mm, dd] = cleanDob.split("-")
+      formattedDob = `${dd}-${mm}-${yyyy}`
+    }
+
+    const key = this.getApiKey()
+    const query = new URLSearchParams({
+      apiKey: key,
+      api_key: key,
+      uidNumber: cleanUid,
+      dob: formattedDob,
+    })
+
+    const response = await this.request(`abha_card_download?${query.toString()}`, {
+      method: "GET",
+      timeoutMs: 60000,
+    })
+
+    if (
+      response.success === false ||
+      response.status === "101" ||
+      (!response.data && !response.pdf && !response.image_base64)
+    ) {
+      throw new Error(response.message || "Failed to download ABHA Health Card")
+    }
+
+    const data = response.data || {}
+    const imageBase64 = data.image_base64 || response.image_base64 || null
+    const pdf = data.pdf || response.pdf || null
+
+    return {
+      success: true,
+      service: "ABHA_CARD",
+      uidNumber: cleanUid,
+      dob: formattedDob,
+      imageBase64,
+      pdf,
+      fields: data.fields || null,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async verifyVoterId({ epic, stateId = "" }) {
+    const cleanEpic = clean(epic).replace(/\s+/g, "").toUpperCase()
+    if (!cleanEpic) {
+      throw new Error("Valid Voter ID / EPIC number is required")
+    }
+
+    const body = {
+      epic: cleanEpic,
+    }
+    if (stateId) body.state_id = clean(stateId).toUpperCase()
+
+    const response = await this.request("voter_id_verification", {
+      method: "POST",
+      body,
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false || response.success === false || !response.data) {
+      throw new Error(response.message || "No voter record found for this EPIC number.")
+    }
+
+    return {
+      success: true,
+      service: "VOTER_VERIFICATION",
+      epic: cleanEpic,
+      data: response.data,
+      balanceRemaining: response.balance || response.balance_remaining,
+      raw: response,
+    }
+  },
+
+  async downloadVoterPdf({ epicNumber, state, name = "", partnerRef = "" }) {
+    const cleanEpic = clean(epicNumber).replace(/\s+/g, "").toUpperCase()
+    const cleanState = clean(state).toUpperCase()
+
+    if (!cleanEpic) {
+      throw new Error("Valid Voter ID / EPIC number is required")
+    }
+    if (!cleanState) {
+      throw new Error("State code (e.g. BR, UP, OD, MH) is required")
+    }
+
+    const body = {
+      epic_number: cleanEpic,
+      state: cleanState,
+    }
+    if (name) body.name = clean(name)
+    if (partnerRef) body.partner_ref = clean(partnerRef)
+
+    const response = await this.request("voter_pdf_download", {
+      method: "POST",
+      body,
+      timeoutMs: 60000,
+    })
+
+    if (response.status === false || response.success === false) {
+      throw new Error(response.message || "Failed to initiate Voter Card PDF download")
+    }
+
+    return {
+      success: true,
+      service: "VOTER_PDF",
+      epic: cleanEpic,
+      state: cleanState,
+      orderId: response.order_id || response.ref_id || response.id,
+      pdfUrl: response.pdf_url || response.url || response.data?.pdf || null,
+      status: response.status || "PENDING",
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async linkVoterMobile({ epic, mobile, name, state }) {
+    const cleanEpic = clean(epic).replace(/\s+/g, "").toUpperCase()
+    const cleanMobile = clean(mobile).replace(/\D/g, "")
+    const cleanName = clean(name) || "Citizen Applicant"
+    const cleanState = clean(state) || "Odisha"
+
+    if (!cleanEpic) {
+      throw new Error("Valid Voter ID / EPIC number is required")
+    }
+    if (!cleanMobile || cleanMobile.length !== 10) {
+      throw new Error("Valid 10-digit mobile number is required")
+    }
+
+    const key = this.getApiKey()
+    const response = await this.request("voter_link_instent", {
+      method: "POST",
+      body: {
+        apiKey: key,
+        api_key: key,
+        epic_number: cleanEpic,
+        epic: cleanEpic,
+        mobile: cleanMobile,
+        name: cleanName,
+        state: cleanState,
+      },
+      timeoutMs: 60000,
+    })
+
+    const isSuccess =
+      response.status === "success" ||
+      response.status === true ||
+      response.status === 200 ||
+      response.status === "200" ||
+      response.success === true
+
+    if (!isSuccess) {
+      throw new Error(response.message || response.error || "Failed to initiate Voter Mobile linking")
+    }
+
+    const resData = response.data || {}
+    const refId = resData.reference || response.ref_id || response.reference_id || (resData.request_id ? `REQ-${resData.request_id}` : `VMLINK-${Date.now()}`)
+    const requestId = resData.request_id || response.application_no || response.order_id
+
+    return {
+      success: true,
+      service: "VOTER_MOBILE_LINK",
+      epic: cleanEpic,
+      mobile: cleanMobile,
+      name: cleanName,
+      state: cleanState,
+      refId: String(refId),
+      requestId: requestId,
+      applicationNo: requestId ? String(requestId) : (response.application_no || response.order_id || null),
+      amount: resData.charge || response.amount,
+      message: response.message || resData.note || "Voter mobile linked successfully.",
+      balanceRemaining: resData.balance || response.balance_left || response.balance,
+      raw: response,
+    }
+  },
+
+  async fetchLearningLicencePdf({ idNumber }) {
+    const cleanId = clean(idNumber).replace(/\s+/g, "").toUpperCase()
+    if (!cleanId) {
+      throw new Error("Learning Licence (LL) Number / ID is required")
+    }
+
+    const key = this.getApiKey()
+    const endpoint = `ll_pdf_p4p?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&idNumber=${encodeURIComponent(cleanId)}`
+
+    const response = await this.request(endpoint, {
+      method: "GET",
+      timeoutMs: 60000,
+    })
+
+    if (response.success === false || response.status === "101" || (!response.data && !response.pdf_base64 && !response.pdf)) {
+      throw new Error(response.message || "Failed to download Learning Licence PDF")
+    }
+
+    const pdfBase64 = response.data?.pdf_base64 || response.pdf_base64 || response.pdf || null
+
+    return {
+      success: true,
+      service: "LL_PDF",
+      idNumber: cleanId,
+      pdfBase64,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async lookupChassisToRc({ chassisNumber }) {
+    const cleanChassis = clean(chassisNumber).replace(/\s+/g, "").toUpperCase()
+    if (!cleanChassis) {
+      throw new Error("Vehicle Chassis Number is required")
+    }
+
+    const key = this.getApiKey()
+    const endpoint = `chassis_to_rc_p4p?apiKey=${encodeURIComponent(key)}&chassisNumber=${encodeURIComponent(cleanChassis)}`
+
+    const response = await this.request(endpoint, {
+      method: "GET",
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false || response.StatusCode === 404 || !response.plate) {
+      throw new Error(response.message || "Vehicle not found for this chassis number")
+    }
+
+    const queryResult = response.data?.query_result || {}
+    const location = response.data?.location || {}
+
+    return {
+      success: true,
+      service: "CHASSIS_TO_RC",
+      chassisNumber: cleanChassis,
+      plate: response.plate,
+      fullName: response.full_name || "",
+      relationName: response.relation_name || "",
+      queryResult,
+      location,
+      raw: response,
+    }
+  },
+
+  async lookupRcToMobile({ vehicleNumber }) {
+    const cleanVehicle = clean(vehicleNumber).replace(/[\s-]/g, "").toUpperCase()
+    if (!cleanVehicle) {
+      throw new Error("Vehicle Registration Number is required")
+    }
+
+    const key = this.getApiKey()
+    const endpoint = `rc_to_mobile?apiKey=${encodeURIComponent(key)}&api_key=${encodeURIComponent(key)}&vehicalNumber=${encodeURIComponent(cleanVehicle)}&vehicle=${encodeURIComponent(cleanVehicle)}&rcno=${encodeURIComponent(cleanVehicle)}`
+
+    const response = await this.request(endpoint, {
+      method: "GET",
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false || response.StatusCode === 422 || !response.holder) {
+      throw new Error(response.error || response.message || "RC contact mobile number not found")
+    }
+
+    const holder = response.holder || {}
+
+    return {
+      success: true,
+      service: "RC_TO_MOBILE",
+      vehicleNumber: cleanVehicle,
+      holder,
+      fullName: holder.full_name || "",
+      relationName: holder.relation_name || "",
+      contact: holder.contact || "",
+      raw: response,
+    }
+  },
+
+  async downloadEshramCard({ uidNumber, dob }) {
+    const cleanUid = clean(uidNumber).replace(/[\s-]/g, "")
+    const cleanDob = clean(dob)
+
+    if (!cleanUid || cleanUid.length !== 12) {
+      throw new Error("Valid 12-digit Aadhaar (UID) number is required")
+    }
+    if (!cleanDob) {
+      throw new Error("Date of Birth is required (format: DD-MM-YYYY)")
+    }
+
+    let formattedDob = cleanDob
+    if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDob)) {
+      const [yyyy, mm, dd] = cleanDob.split("-")
+      formattedDob = `${dd}-${mm}-${yyyy}`
+    }
+
+    const key = this.getApiKey()
+
+    // 1. Try eshram_verification (low rate, reliable)
+    let response
+    try {
+      const endpoint = `eshram_verification?apiKey=${encodeURIComponent(key)}&uidNumber=${encodeURIComponent(cleanUid)}&dob=${encodeURIComponent(formattedDob)}`
+      response = await this.request(endpoint, {
+        method: "GET",
+        timeoutMs: 45000,
+      })
+    } catch (err) {
+      // Fallback to eshram_pdf
+      const fallbackEndpoint = `eshram_pdf?apiKey=${encodeURIComponent(key)}&uidNumber=${encodeURIComponent(cleanUid)}&dob=${encodeURIComponent(formattedDob)}`
+      response = await this.request(fallbackEndpoint, {
+        method: "GET",
+        timeoutMs: 45000,
+      })
+    }
+
+    if (
+      response.success === false ||
+      response.status === "101" ||
+      (!response.data && !response.pdf_base64 && !response.pdf)
+    ) {
+      throw new Error(response.message || "Failed to download e-Shram card PDF. Please verify Aadhaar & DOB.")
+    }
+
+    const pdfBase64 =
+      response.data?.pdf_base64 ||
+      response.pdf_base64 ||
+      response.pdf ||
+      (typeof response.data === "string" ? response.data : null)
+
+    return {
+      success: true,
+      service: "ESHRAM_CARD",
+      uidNumber: cleanUid,
+      dob: formattedDob,
+      pdfBase64,
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async convertAadhaarPvc({ pdfBase64, password, mobilePrint = "Yes", cardColor = "White" }) {
+    if (!pdfBase64) {
+      throw new Error("Aadhaar PDF file or base64 stream is required")
+    }
+    const cleanPassword = clean(password)
+    if (!cleanPassword) {
+      throw new Error("e-Aadhaar PDF password is required")
+    }
+
+    const key = this.getApiKey()
+    const cleanB64 = String(pdfBase64).replace(/^data:application\/pdf;base64,/, "").trim()
+    const buffer = Buffer.from(cleanB64, "base64")
+    const blob = new Blob([buffer], { type: "application/pdf" })
+
+    const fd = new FormData()
+    fd.append("apiKey", key)
+    fd.append("file", blob, "aadhaar.pdf")
+    fd.append("password", cleanPassword)
+    fd.append("mobilePrint", mobilePrint || "Yes")
+    fd.append("cardColor", cardColor || "White")
+
+    const response = await this.request("aadhar_pvc_convert", {
+      method: "POST",
+      body: fd,
+      timeoutMs: 60000,
+    })
+
+    if (
+      response.success === false ||
+      response.status === "101" ||
+      (!response.data && !response.pdf_base64 && !response.pdf)
+    ) {
+      throw new Error(response.message || "Failed to convert Aadhaar to PVC card. Please check PDF password.")
+    }
+
+    const resultPdf = response.data?.pdf_base64 || response.pdf_base64 || response.pdf || null
+
+    return {
+      success: true,
+      service: "AADHAAR_PVC_CONVERT",
+      pdfBase64: resultPdf,
+      cardColor: cardColor || "White",
+      mobilePrint: mobilePrint || "Yes",
+      balanceRemaining: response.balance_remaining || response.balance,
+      raw: response,
+    }
+  },
+
+  async fetchAgristackFarmerPdf({ uidNumber, state }) {
+    const cleanUid = clean(uidNumber).replace(/[\s-]/g, "")
+    const cleanState = clean(state).toUpperCase()
+
+    if (!cleanUid || cleanUid.length !== 12) {
+      throw new Error("Valid 12-digit Aadhaar (UID) of the farmer is required")
+    }
+    if (!cleanState) {
+      throw new Error("State code (e.g. UP, BR, MH, OD, RJ) is required")
+    }
+
+    const key = this.getApiKey()
+    const endpoint = `agristack_approved_farmers_pdf?apiKey=${encodeURIComponent(key)}&uidNumber=${encodeURIComponent(cleanUid)}&state=${encodeURIComponent(cleanState)}`
+
+    const response = await this.request(endpoint, {
+      method: "GET",
+      timeoutMs: 45000,
+    })
+
+    if (response.status !== 100 && response.status !== "100" && response.statusMessage !== "success") {
+      throw new Error(response.message || "Farmer record not found or not approved in AgriStack registry")
+    }
+
+    const farmerData = response.data || {}
+    const pdf = farmerData.pdf || response.pdf || null
+
+    return {
+      success: true,
+      service: "AGRISTACK_FARMER",
+      uidNumber: cleanUid,
+      state: cleanState,
+      name: farmerData.name || "",
+      applicationNo: response.application_no || "",
+      pdfBase64: pdf,
+      raw: response,
+    }
+  },
+
+  async fetchUdyogAadhaar({ uan }) {
+    const cleanUan = clean(uan).replace(/\s+/g, "").toUpperCase()
+    if (!cleanUan) {
+      throw new Error("Valid Udyam Registration Number (UAN) is required (e.g. UDYAM-XX-00-0000000)")
+    }
+
+    const key = this.getApiKey()
+    const body = {
+      apiKey: key,
+      uan: cleanUan,
+    }
+
+    const response = await this.request("udyog_aadhaar", {
+      method: "POST",
+      body,
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false || (response.data === undefined && !response.name_of_enterprise)) {
+      throw new Error(response.message || "Udyog Aadhaar / Udyam registration not found")
+    }
+
+    const details = response.data || response
+    return {
+      success: true,
+      service: "UDYOG_AADHAAR",
+      uan: cleanUan,
+      enterpriseName: details.name_of_enterprise || details.enterprise_name || "",
+      certificateUrl: details.certificate_url || null,
+      mainDetails: details.main_details || {},
+      plants: details.plants || [],
+      nicCode: details.nic_code || [],
+      balanceRemaining: response.balance || response.balance_remaining,
+      raw: response,
+    }
+  },
+
+  async checkNpciAadhaarStatus({ aadhaar }) {
+    const cleanAadhaar = clean(aadhaar).replace(/[\s-]/g, "")
+    if (!cleanAadhaar || cleanAadhaar.length !== 12) {
+      throw new Error("Valid 12-digit Aadhaar number is required")
+    }
+
+    const key = this.getApiKey()
+    const response = await this.request("npci-aadhaar-link-status", {
+      method: "POST",
+      body: {
+        apiKey: key,
+        api_key: key,
+        aadhaar: cleanAadhaar,
+        aadhar: cleanAadhaar,
+      },
+      timeoutMs: 45000,
+    })
+
+    if (response.status === false || (response.StatusCode !== 100 && response.StatusCode !== "100" && !response.data)) {
+      throw new Error(response.message || "NPCI record not found for this Aadhaar")
+    }
+
+    const npciData = response.data || response
+    return {
+      success: true,
+      service: "NPCI_STATUS",
+      aadhaar: cleanAadhaar,
+      bank: npciData.bank || npciData.bank_name || "Linked Bank",
+      status: npciData.status || "ACTIVE",
+      lastUpdate: npciData.last_update || npciData.date || null,
+      balanceRemaining: response.balance || response.balance_remaining,
+      raw: response,
+    }
+  },
+
+}
