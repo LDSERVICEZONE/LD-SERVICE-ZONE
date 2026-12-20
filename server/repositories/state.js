@@ -16,6 +16,7 @@ export const EMPTY_STATE = {
   supportTickets: [],
   helpRequests: [],
   services: [],
+  llPassTasks: [],
   pendingSignups: [],
   distributorCommissionLedger: [],
   distributorTransfers: [],

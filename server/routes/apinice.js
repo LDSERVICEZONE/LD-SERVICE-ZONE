@@ -112,7 +112,7 @@ export const DEFAULT_APINICE_SERVICES = [
     processingTime: "2-5 mins (Auto Bot)",
     documents: ["LL Application Number", "Date of Birth", "Sarathi Password"],
     color: "#0EA5E9",
-    status: "disabled",
+    status: "active",
   },
   {
     id: "SVC-CHASSIS-TO-RC",
@@ -5004,7 +5004,7 @@ export async function handleApiniceRoutes(context) {
     const taskRecord = {
       id: createId("LLBOT"),
       userId: auth.user.id,
-      requestId: String(result.requestId || ""),
+      requestId: String(result.requestId ?? ""),
       apiDbId: result.apiDbId || null,
       apiTaskId: result.apiTaskId || null,
       applicationNumber,
@@ -5090,7 +5090,7 @@ export async function handleApiniceRoutes(context) {
     let refundedAmount = 0
     const wallet = ensureWallet(task.userId)
 
-    if (String(task.status).toLowerCase() === "failed" && !task.refunded && Number(task.amountDebited) > 0) {
+    if (String(task.status).trim().toLowerCase() === "failed" && !task.refunded && Number(task.amountDebited) > 0) {
       refundedAmount = Number(task.amountDebited)
       const balanceBefore = Number(wallet.balance)
       const balanceAfter = Number((balanceBefore + refundedAmount).toFixed(2))
