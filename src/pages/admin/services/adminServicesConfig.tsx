@@ -217,6 +217,7 @@ export const APINICE_SERVICE_IDS = new Set([
   "SVC-VOTER-PDF",
   "SVC-VOTER-MOBILE-LINK",
   "SVC-LL-PDF",
+  "SVC-LL-PASS-BOT",
   "SVC-CHASSIS-TO-RC",
   "SVC-RC-TO-MOBILE",
   "SVC-ESHRAM-CARD",
@@ -283,5 +284,6 @@ export const APINICE_SERVICE_IDS = new Set([
 ]);
 
 export const isApiniceService = (s: Service) =>
-  APINICE_SERVICE_IDS.has(s.id) || (s as any).provider === "apinice" || s.id.startsWith("SVC-");
+  (s as any).provider !== "manual" &&
+  (APINICE_SERVICE_IDS.has(s.id) || (s as any).provider === "apinice" || s.id.startsWith("SVC-"));
 
