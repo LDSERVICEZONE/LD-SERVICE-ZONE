@@ -12,16 +12,20 @@ export async function handleCatalogRoutes(context) {
     return true
   }
 
-  if (pathName === "/api/services" && req.method === "GET") {
+  const seedAllServices = () => {
     seedApiniceServices(db)
     seedLlManualService(db)
+  }
+
+  if (pathName === "/api/services" && req.method === "GET") {
+    seedAllServices()
     return respond(200, { services: db.services || [] })
   }
 
   const isSuperAdmin = (user) => user?.role === "admin" && (user?.adminRole === "super_admin" || !user?.adminRole)
 
   if (pathName === "/api/services" && req.method === "POST") {
-    seedApiniceServices(db)
+    seedAllServices()
     const auth = requireAuth(req, res, db, "admin")
     if (!auth) return true
     if (!isSuperAdmin(auth.user)) {
@@ -81,7 +85,7 @@ export async function handleCatalogRoutes(context) {
   }
 
   if (/^\/api\/services\/[^/]+$/.test(pathName) && req.method === "PATCH") {
-    seedApiniceServices(db)
+    seedAllServices()
     const auth = requireAuth(req, res, db, "admin")
     if (!auth) return true
     if (!isSuperAdmin(auth.user)) {
@@ -133,7 +137,7 @@ export async function handleCatalogRoutes(context) {
   }
 
   if (/^\/api\/services\/[^/]+$/.test(pathName) && req.method === "DELETE") {
-    seedApiniceServices(db)
+    seedAllServices()
     const auth = requireAuth(req, res, db, "admin")
     if (!auth) return true
     if (!isSuperAdmin(auth.user)) {
